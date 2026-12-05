@@ -53,14 +53,21 @@ func revisionWorkingTree() map[string]string {
 }
 
 func TestEncloseFrom_AnswersFromTheRevision(t *testing.T) {
-	r := openScratchRepo(t, "enclose-rev-found", revisionWorkingTree())
+	tree := revisionWorkingTree()
+	tree["py/__init__.py"] = ""
+	tree["py/sub/__init__.py"] = ""
+	r := openScratchRepo(t, "enclose-rev-found", tree)
 	rev := fakeRevision{files: map[string]string{
-		"pkg/a.go": "package pkg\n\nfunc Old() {}\n",
-		"pkg/b.go": "package pkg\n\nfunc B() {}\n",
-		"pkg/C.cs": "namespace Ns;\n\npublic class C\n{\n}\n",
+		"pkg/a.go":           "package pkg\n\nfunc Old() {}\n",
+		"pkg/b.go":           "package pkg\n\nfunc B() {}\n",
+		"pkg/C.cs":           "namespace Ns;\n\npublic class C\n{\n}\n",
+		"py/sub/__init__.py": "",
+		"py/sub/c.py":        "def f():\n    pass\n",
 	}}
 
-	got, err := r.EncloseFrom(rev, []Location{loc("pkg/a.go", 3, 3), loc("pkg/C.cs", 4, 4), loc("pkg/C.cs", 2, 2)})
+	got, err := r.EncloseFrom(rev, []Location{
+		loc("pkg/a.go", 3, 3), loc("pkg/C.cs", 4, 4), loc("pkg/C.cs", 2, 2), loc("py/sub/c.py", 2, 2),
+	})
 	if err != nil {
 		t.Fatalf("EncloseFrom: %v", err)
 	}
@@ -78,6 +85,8 @@ func TestEncloseFrom_AnswersFromTheRevision(t *testing.T) {
 	if got[2].Status != StatusNotFound || got[2].Unit != "pkg/C.cs#" {
 		t.Errorf("result = %+v; want not_found with unit pkg/C.cs#", got[2])
 	}
+	// The revision lists no py/__init__.py, so py is the source root there though the working tree makes it a package.
+	assertFound(t, got[3], "sub.c#f")
 }
 
 func TestEncloseFrom_Rejections(t *testing.T) {

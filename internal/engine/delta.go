@@ -106,7 +106,7 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 // Both sides nil is a caller error in the entry, not a state to classify: DispositionError with a
 // message naming the path.
 //
-// An extension resolving to no registered Strategy gives DispositionUnsupported: no occurrences,
+// An extension resolving to no registered Strategy, or to Python, gives DispositionUnsupported: no occurrences,
 // and this is not an error.
 //
 // Otherwise the sides that exist are extracted. A nil before with a non-nil after is
@@ -130,7 +130,8 @@ func (r *Repo) deltaEntryFiles(entry DeltaEntry) (DeltaFile, []occurrence, []occ
 	if hasLang {
 		strategy, hasStrategy = StrategyFor(lang)
 	}
-	if !hasLang || !hasStrategy {
+	// A Python entry has no unit source on either delta side yet, so every id it mints would be dropped.
+	if !hasLang || !hasStrategy || lang == string(glyph.Python) {
 		return DeltaFile{Path: entry.Path, Disposition: DispositionUnsupported}, nil, nil
 	}
 

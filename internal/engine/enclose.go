@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"syscall"
 
@@ -359,6 +360,7 @@ func (r *Repo) worktreeFileOutcome(file string, m *fileMemo) fileOutcome {
 // exactly as Enclose answers against the working tree:
 // element i answers locs[i], and a nil or empty locs yields an empty, non-nil slice.
 // The revision has no ignore set and no symlinks: every file files lists is read, and the Go files vote on their directory's package.
+// A Python file's unit counts the __init__.py files that files lists.
 //
 // The only whole-call failures are a GoFiles or Read error, which return a nil slice and that error;
 // every per-location problem is that item's rejection.
@@ -390,21 +392,44 @@ func (r *Repo) encloseFrom(files RevisionFiles, locs []Location, m *fileMemo) ([
 	}
 
 	var callErr error
+	listings := make(map[string][]string)
+	// listBases returns the base names the revision lists in dir, asking files once per directory.
+	// A failure is captured in callErr and reports false.
+	listBases := func(dir string) ([]string, bool) {
+		if bases, ok := listings[dir]; ok {
+			return bases, true
+		}
+		paths, err := files.GoFiles(dir)
+		if err != nil {
+			if callErr == nil {
+				callErr = err
+			}
+			return nil, false
+		}
+		bases := make([]string, len(paths))
+		for i, p := range paths {
+			bases[i] = path.Base(p)
+		}
+		listings[dir] = bases
+		return bases, true
+	}
+	m.hasInit = func(dir string) bool {
+		bases, _ := listBases(dir)
+		return slices.Contains(bases, pythonPackageInit)
+	}
+
 	dirs := make(map[string]revisionDir)
 	loadDir := func(dir string) (revisionDir, bool) {
 		if d, ok := dirs[dir]; ok {
 			return d, true
 		}
-		paths, err := files.GoFiles(dir)
-		if err != nil {
-			callErr = err
+		bases, ok := listBases(dir)
+		if !ok {
 			return revisionDir{}, false
 		}
-		bases := make([]string, len(paths))
-		listed := make(map[string]bool, len(paths))
-		for i, p := range paths {
-			bases[i] = path.Base(p)
-			listed[bases[i]] = true
+		listed := make(map[string]bool, len(bases))
+		for _, base := range bases {
+			listed[base] = true
 		}
 		recs := m.dirRecords(dir, bases, func(string) bool { return true })
 		if readErr != nil {

@@ -18,21 +18,26 @@ type Strategy interface {
 	Language() string
 
 	// Symbols returns every listable declaration under root, in source order ascending by Start.
-	// unit is the glyph unit every symbol in this file belongs to — the Go package directory, or its
-	// "_test"-suffixed external-test counterpart — and the strategy builds each symbol's Glyph and
-	// ID from it.
-	// The unit argument is Go's directory-level fact, established once by the walk over every file in a directory.
+	// unit is the glyph unit every symbol in this file belongs to.
+	// The strategy builds each symbol's Glyph and ID from it.
+	// For Go it is the package directory, or its "_test"-suffixed external-test counterpart.
+	// That is a directory-level fact, established once by the walk over every file in a directory.
+	// For Python it is the file's dotted module path, computed from the path before extraction.
+	// It is "" for a Python file whose path spells no unit.
 	// A strategy whose language spells units by declaration ignores it and mints its own from the declarations in the file.
 	// Symbols never descends into a function or method body —
-	// only container nodes (types, namespaces, classes) are walked for nested declarations. SigEnd
-	// is set per the language-specific derivation, or left zero for a symbol with no body.
+	// only container nodes (types, namespaces, classes) are walked for nested declarations.
+	// Python is the exception: a def nests in a def body, so its strategy descends into def bodies too.
+	// SigEnd is set per the language-specific derivation, or left zero for a symbol with no body.
 	// Symbols returns an empty, non-nil slice when the file has no listable declaration.
 	// Its second result lists the declarations the strategy minted an id for but must leave out.
 	// A symbol whose minted id fails glyph.Parse under the strategy's own language is never in the symbol slice and always in the dropped list.
 	Symbols(unit string, root *ts.Node, src []byte) ([]Symbol, []DroppedSymbol)
 
 	// Header returns the untruncated, delimiter-stripped prose of the file's first non-directive
-	// comment block, or "" when the file has none. First-paragraph truncation is the entry point's
+	// comment block, or "" when the file has none.
+	// A language whose files document themselves in a docstring returns the module docstring instead.
+	// First-paragraph truncation is the entry point's
 	// job, not the strategy's, so both toc file and toc dir share one truncation call site
 	// (FirstParagraph).
 	Header(root *ts.Node, src []byte) string

@@ -17,9 +17,10 @@ type Kind string
 
 // The Kind values toc file ever emits. No other value is valid.
 const (
-	// KindFunction marks a free function: a func with no receiver.
+	// KindFunction marks a free function: a Go func with no receiver, or a Python def outside a class body.
 	KindFunction Kind = "function"
 	// KindMethod marks a function bound to a receiver, including an interface method.
+	// A Python def whose scope is a class body is one too.
 	KindMethod Kind = "method"
 	// KindType marks a type-level declaration.
 	KindType Kind = "type"

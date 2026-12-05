@@ -109,6 +109,10 @@ func (r *Repo) locationFor(target string) engine.Location {
 // Its not_found answer carries the file's path self glyph in unit when that path can be spelled.
 // It omits unit when the path cannot, such as a path through a directory with a space.
 //
+// A .py file is answered with its Python glyphs, whose unit is its dotted module path.
+// A .py file whose path spells no unit answers lossy with no members.
+// Resolve does not answer Python glyphs, so a found .py answer will not Resolve.
+//
 // Enclose mints the glyphs a table-of-contents query mints for the file,
 // and Resolve does not find three of those cases, so a found answer there will not Resolve:
 // an explicitly named gitignored file, a file with no package clause,
@@ -121,12 +125,14 @@ func (r *Repo) Enclose(targets []string) ([]EncloseResult, error) {
 // when rev is non-empty; an empty rev answers against the working tree with no git involved.
 // All targets of one call are answered against the same single revision.
 // A .cs file at the revision is answered with its own C# glyphs, and its path is never rejected unaddressable.
+// At a revision a .py file's unit counts the __init__.py files the revision lists, with no ignore set,
+// so a committed one counts even when it is gitignored or a symlink.
 //
 // A revision that does not exist, a root that is not a git repository or not its top level,
 // and a failure reading a file from git fail the whole call, with the git layer's error returned
 // unchanged so ErrUnknownRevision, ErrNotARepository and ErrRootNotTopLevel stay matchable.
 //
-// A revision answer differs from a working-tree answer in three rare ways:
+// A revision answer differs from a working-tree answer in these further rare ways:
 // no ignore set applies at a revision, so a tracked and gitignored Go file votes on its directory's package
 // and can change the unit minted there;
 // a symlink committed under a Go name yields its link text, which answers as any other bytes

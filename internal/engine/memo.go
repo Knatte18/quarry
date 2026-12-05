@@ -7,6 +7,7 @@ package engine
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"unicode/utf8"
@@ -18,7 +19,8 @@ import (
 )
 
 // fileRecord is everything one read and parse of a file yields.
-// Go symbols carry the placeholder unit "" and no File, and a language that spells units by declaration mints its own units;
+// Go symbols carry the placeholder unit "" and no File, Python symbols carry the unit of the file's path,
+// and a language that spells units by declaration mints its own units;
 // consumers stamp a copy through stampSymbols, never the record itself.
 type fileRecord struct {
 	// err is the read, UTF-8 or parse failure text; every other field except lines is then unset.
@@ -76,13 +78,18 @@ type fileMemo struct {
 	builds map[string]int
 	// read is the byte source every record build reads through, keyed by repository-relative file path.
 	read func(rel string) ([]byte, error)
+	// hasInit reports whether a repository-relative directory's __init__.py counts toward a Python unit.
+	// It answers for the same source of files read reads from.
+	hasInit func(dir string) bool
+	// inits memoises the working-tree answer of hasInit per repository-relative directory.
+	inits map[string]bool
 }
 
-// newFileMemo builds an empty fileMemo for r.
+// newFileMemo builds an empty fileMemo for r, reading files and __init__.py presence from the working tree.
 // With allSymbols true every record build extracts symbols;
 // otherwise a build extracts them only when the requesting consumer wants that file's symbols.
 func newFileMemo(r *Repo, allSymbols bool) *fileMemo {
-	return &fileMemo{
+	m := &fileMemo{
 		repo:       r,
 		allSymbols: allSymbols,
 		records:    make(map[string]*fileRecord),
@@ -92,7 +99,52 @@ func newFileMemo(r *Repo, allSymbols bool) *fileMemo {
 			dir, base := splitDirBase(rel)
 			return os.ReadFile(filepath.Join(r.absDir(dir), base))
 		},
+		inits: make(map[string]bool),
 	}
+	m.hasInit = m.worktreeHasInit
+	return m
+}
+
+// worktreeHasInit reports whether dir's __init__.py counts on the working tree.
+// The answer is memoised per directory for the length of the call.
+func (m *fileMemo) worktreeHasInit(dir string) bool {
+	if counts, ok := m.inits[dir]; ok {
+		return counts
+	}
+	counts := m.repo.initCountsOnDisk(dir)
+	m.inits[dir] = counts
+	return counts
+}
+
+// initCountsOnDisk reports whether dir's __init__.py counts on the working tree:
+// it is a regular file, not a symlink, no directory on its path is a symlink,
+// and the ignore rules the walk applies match neither it nor a directory on its path.
+// It reads the file's metadata only, never its bytes, and a .gitignore it cannot read counts the file absent.
+// The repository root's __init__.py never counts.
+func (r *Repo) initCountsOnDisk(dir string) bool {
+	if dir == "." {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(r.absDir(dir), pythonPackageInit))
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	ig := newIgnoreSet(r.root)
+	for _, d := range append(ancestorChain(dir), dir) {
+		if d != "." {
+			if ig.match(d, true) {
+				return false
+			}
+			dirInfo, err := os.Lstat(r.absDir(d))
+			if err != nil || dirInfo.Mode()&fs.ModeSymlink != 0 {
+				return false
+			}
+		}
+		if _, err := ig.extend(d); err != nil {
+			return false
+		}
+	}
+	return !ig.match(joinRel(dir, pythonPackageInit), false)
 }
 
 // lineCount returns the number of lines in src:
@@ -109,11 +161,14 @@ func lineCount(src []byte) int {
 // buildRecord reads and parses base inside dirRel once and returns everything extraction needs from it:
 // header, flags, package clause, package doc, declared namespaces and, when withSymbols, symbols (Go symbols under the placeholder unit "").
 // The bytes come from read, called with the file's repository-relative path.
+// A Python file's unit is computed from its path by PythonUnit with hasInit before extraction and handed to the strategy;
+// a Python file whose path spells no unit has every id dropped.
 // A strategy that dropped an id it could not spell makes the record lossy, whether or not symbols were requested.
+// A Python file whose path spells no unit is lossy too.
 // A read failure, invalid UTF-8 or a failed parse yields a record holding only err
 // (and lines, when the bytes were read);
 // a file with no language or strategy yields a record holding only its header and lines.
-func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error)) *fileRecord {
+func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error), hasInit func(dir string) bool) *fileRecord {
 	rec := &fileRecord{withSymbols: withSymbols}
 
 	src, err := read(joinRel(dirRel, base))
@@ -134,6 +189,11 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 		return rec
 	}
 
+	unit, hasUnit := "", true
+	if lang == string(glyph.Python) {
+		unit, hasUnit = PythonUnit(joinRel(dirRel, base), hasInit)
+	}
+
 	var parsedRec fileRecord
 	err = treesitter.WithTree(lang, src, func(root *ts.Node, partial bool) error {
 		parsedRec.header = FirstParagraph(strategy.Header(root, src))
@@ -144,8 +204,8 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 		if declarer, ok := strategy.(namespaceDeclarer); ok {
 			parsedRec.namespaces = declarer.Namespaces(root, src)
 		}
-		symbols, dropped := strategy.Symbols("", root, src)
-		parsedRec.lossy = partial || len(dropped) > 0
+		symbols, dropped := strategy.Symbols(unit, root, src)
+		parsedRec.lossy = partial || len(dropped) > 0 || !hasUnit
 		if withSymbols {
 			parsedRec.symbols = symbols
 		}
@@ -175,7 +235,7 @@ func (m *fileMemo) record(dirRel, base string, wantSymbols bool) *fileRecord {
 		return rec
 	}
 	m.builds[path]++
-	rec := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read)
+	rec := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read, m.hasInit)
 	m.records[path] = rec
 	return rec
 }
@@ -196,8 +256,9 @@ func (m *fileMemo) dirRecords(dirRel string, bases []string, wantSymbols func(ba
 // which must not leak into the directory's plain vote.
 //
 // The Go vote counts the clauses of Go records only.
-// The answer's language is the one with the most files in recs, every file whose extension maps to a language counting, parsed or not,
-// and the smaller language name breaks a tie.
+// The answer's language is the one with the most files in recs, and the smaller language name breaks a tie.
+// Every file whose extension maps to a language other than Python counts, parsed or not.
+// Python files never count: the vote exists for a package clause, which Python has no counterpart to.
 // The answer's package is the Go vote when that language is Go, and otherwise the clause most of that language's files declare, the smallest breaking a tie.
 func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise bool) dirVote {
 	if memoise {
@@ -210,7 +271,7 @@ func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise b
 	otherClauseCounts := make(map[string]map[string]int)
 	fileCounts := make(map[string]int)
 	for base, rec := range recs {
-		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok {
+		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang != string(glyph.Python) {
 			fileCounts[lang]++
 		}
 		if !rec.hasClause {

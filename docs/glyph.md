@@ -330,7 +330,7 @@ a `.` segment is rejected as a dot segment. `toc` on the root remains the way to
 A C# type's head is its declaration through its base list and constraints, a strict subset of its span.
 A C# `partial` type resolves `multipart`, and its `expand` answers `parts`, one head per part, instead of `head`, with the members of every part sorted by file and line.
 
-`enclose` and `delta` read every implemented language.
+`enclose` reads every implemented language, and `delta` every one but Python, whose entries it reports `unsupported`.
 A `.cs` file is enclosed on the working tree and at a revision like a Go file, and a line outside every member answers `not_found` with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` extracts a `.cs` file's symbols with their own namespaces as units, so a unit the caller supplies for a `.cs` entry is ignored, and a side holding a declaration that got no glyph is reported lossy.
 Its exact rename tier substitutes the identifier without its arity suffix (`Draw<>` as `Draw`) and never pairs an operator, conversion operator, indexer, finalizer or static constructor, since no identifier names them.

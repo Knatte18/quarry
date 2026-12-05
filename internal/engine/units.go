@@ -8,20 +8,69 @@
 // just one file's, which is why the per-file primitive below returns a clause and the
 // directory-level primitive built on it is the one that turns a whole directory's clauses into a
 // unit.
+//
+// A Python unit is a per-file fact instead.
+// PythonUnit derives it from the file's path and the __init__.py files above it.
+// Each source of files supplies the __init__.py presence callback it reads.
 
 package engine
 
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/Knatte18/quarry/glyph"
 	"github.com/Knatte18/quarry/internal/engine/treesitter"
 )
+
+// PythonUnit returns the unit of the Python file at relPath: its dotted module path from its source root.
+// relPath is repository-relative, uses forward slashes and ends in ".py" in any letter case.
+// The source root is the nearest ancestor directory without a counted __init__.py.
+// It is the repository root when every ancestor inside the repository has one.
+// The unit is the directories below the source root joined with ".", then the base name without its extension.
+// A package's own __init__.py adds no name of its own, so "a/b/__init__.py" has its package's unit "a.b".
+// hasInit reports whether a repository-relative directory holds an __init__.py that counts.
+// It answers for the source being read and is never asked about the repository root.
+// ok is false, and the unit "", when a unit segment is not an identifier the Python alphabet accepts.
+// It is also false for an __init__.py that hasInit does not count or that sits in the repository root.
+// An __init__ file whose extension is spelled in another letter case has no unit either.
+func PythonUnit(relPath string, hasInit func(dir string) bool) (unit string, ok bool) {
+	dir, base := splitDirBase(relPath)
+	var segments []string
+	if base == pythonPackageInit {
+		if dir == "." || !hasInit(dir) {
+			return "", false
+		}
+	} else {
+		module := base[:len(base)-len(path.Ext(base))]
+		// Only the exact base name makes a package, so another spelling of it names no module either.
+		if module == "__init__" {
+			return "", false
+		}
+		segments = append(segments, module)
+	}
+	for dir != "." && hasInit(dir) {
+		segments = append(segments, path.Base(dir))
+		dir = path.Dir(dir)
+	}
+	// A dot inside a name would read as two segments once joined.
+	if slices.ContainsFunc(segments, func(segment string) bool { return strings.Contains(segment, ".") }) {
+		return "", false
+	}
+	slices.Reverse(segments)
+	unit = strings.Join(segments, ".")
+	if _, err := glyph.Self(glyph.Python, unit); err != nil {
+		return "", false
+	}
+	return unit, true
+}
 
 // UnitsForClauseMap runs the clause vote fileMemo.dirVote applies per directory over clauses —
 // the base-name-to-package-clause map for one directory dirRel — and returns the directory's

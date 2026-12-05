@@ -16,6 +16,7 @@ import (
 var extensionLanguages = map[string]string{
 	".go": "go",
 	".cs": "csharp",
+	".py": "python",
 }
 
 // LanguageForExtension maps a file extension to its canonical language name. ext is lowercased

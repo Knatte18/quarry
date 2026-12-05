@@ -182,7 +182,7 @@ func (r *Repo) fileTargetAnswer(dirRel, targetBase string, ig *ignoreSet, wantSy
 		targetFileEntry = FileEntry{Name: targetBase}
 	}
 
-	answer.Doc = r.dirDoc(v.clauses, docs, v.pkg)
+	answer.Doc = r.dirDoc(v.clauses, docs, v.pkg, func() bool { return m.hasInit(dirRel) })
 	answer.Files = []FileEntry{targetFileEntry}
 	return answer, nil
 }

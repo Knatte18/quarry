@@ -173,6 +173,10 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 	}
 	byUnit := make(map[languageUnit][]roundTripSymbol)
 	for _, sym := range walked {
+		// A Python unit has no lookup path to compare the walk against, so its symbols sit out the round trip.
+		if sym.lang == glyph.Python {
+			continue
+		}
 		key := languageUnit{lang: sym.lang, unit: sym.unit}
 		byUnit[key] = append(byUnit[key], sym)
 	}

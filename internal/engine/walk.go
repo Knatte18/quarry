@@ -121,9 +121,12 @@ func mostCommonClause(counts map[string]int) string {
 // dirDoc selects the directory's package documentation from the package docs the file records
 // already hold, keyed by base name in docs. Candidates are the files whose clause
 // (from clauses) equals pkg, in sorted order with "doc.go" tried first; the first non-empty result
-// wins. dirDoc opens no file and parses nothing — it only selects among strings already computed.
+// wins.
+// When no Go file yields one, the answer is the module docstring of the directory's __init__.py.
+// That file must count toward a Python unit, which packageInit reports; it is called only then.
+// dirDoc opens no file and parses nothing — it only selects among strings already computed.
 // No match returns "", which omitempty turns into an absent key rather than an empty one.
-func (r *Repo) dirDoc(clauses map[string]string, docs map[string]string, pkg string) string {
+func (r *Repo) dirDoc(clauses map[string]string, docs map[string]string, pkg string, packageInit func() bool) string {
 	var candidates []string
 	for base, clause := range clauses {
 		if clause == pkg {
@@ -148,6 +151,9 @@ func (r *Repo) dirDoc(clauses map[string]string, docs map[string]string, pkg str
 		if doc := docs[base]; doc != "" {
 			return doc
 		}
+	}
+	if doc := docs[pythonPackageInit]; doc != "" && packageInit() {
+		return doc
 	}
 	return ""
 }
@@ -295,7 +301,7 @@ func (r *Repo) walkDir(dirRel string, ig *ignoreSet, depth int, wantSymbols bool
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 
-	answer.Doc = r.dirDoc(v.clauses, docs, v.pkg)
+	answer.Doc = r.dirDoc(v.clauses, docs, v.pkg, func() bool { return m.hasInit(dirRel) })
 
 	if identityOnly {
 		return answer, nil

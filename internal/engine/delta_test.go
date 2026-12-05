@@ -128,15 +128,17 @@ func TestDelta_Dispositions(t *testing.T) {
 	})
 
 	t.Run("UnsupportedExtension", func(t *testing.T) {
-		ans := mustDelta(t, []DeltaEntry{{
-			Path: "a.txt", After: []byte("hello"),
-		}})
-		f := ans.Files[0]
-		if f.Disposition != DispositionUnsupported || f.Error != "" {
-			t.Errorf("Files[0] = %+v; want unsupported with no error", f)
-		}
-		if len(ans.Created) != 0 {
-			t.Errorf("Created = %v; want none for an unsupported extension", ans.Created)
+		for _, path := range []string{"a.txt", "a.py"} {
+			ans := mustDelta(t, []DeltaEntry{{
+				Path: path, After: []byte("def f():\n    pass\n"),
+			}})
+			f := ans.Files[0]
+			if f.Disposition != DispositionUnsupported || f.Error != "" {
+				t.Errorf("Files[0] = %+v; want unsupported with no error", f)
+			}
+			if len(ans.Created) != 0 {
+				t.Errorf("Created = %v; want none for %s", ans.Created, path)
+			}
 		}
 	})
 

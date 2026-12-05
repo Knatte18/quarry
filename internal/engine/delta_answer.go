@@ -16,8 +16,9 @@ const (
 	DispositionRemoved Disposition = "removed"
 	// DispositionChanged marks a file present on both sides and extracted on each.
 	DispositionChanged Disposition = "changed"
-	// DispositionUnsupported marks a file whose extension resolves to no registered strategy. It
-	// contributes no symbols on either side and is not an error.
+	// DispositionUnsupported marks a file of a language delta does not compare:
+	// one whose extension resolves to no registered strategy, or a Python file.
+	// It contributes no symbols on either side and is not an error.
 	DispositionUnsupported Disposition = "unsupported"
 	// DispositionError marks an entry that was refused before extraction, or that failed extraction.
 	// It contributes no symbols to any delta list.
