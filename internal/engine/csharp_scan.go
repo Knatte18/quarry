@@ -6,9 +6,6 @@
 package engine
 
 import (
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -50,7 +47,12 @@ func (r *Repo) scanCSharp(ig *ignoreSet, m *fileMemo) (*csharpScan, error) {
 		declared: make(map[string]struct{}),
 		dirFiles: make(map[string]map[string][]string),
 	}
-	if err := r.scanCSharpEntries(".", ig, m, scan); err != nil {
+	err := r.visitTreeFiles(".", ig, func(dirRel, base string) {
+		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang == "csharp" {
+			scan.add(dirRel, base, m.record(dirRel, base, true))
+		}
+	})
+	if err != nil {
 		return nil, err
 	}
 	for _, symbols := range scan.symbols {
@@ -62,41 +64,6 @@ func (r *Repo) scanCSharp(ig *ignoreSet, m *fileMemo) (*csharpScan, error) {
 		})
 	}
 	return scan, nil
-}
-
-// scanCSharpDir scans the subdirectory dirRel, extending ig with its patterns for the length of the scan.
-func (r *Repo) scanCSharpDir(dirRel string, ig *ignoreSet, m *fileMemo, scan *csharpScan) error {
-	n, err := ig.extend(dirRel)
-	if err != nil {
-		return fmt.Errorf("engine: read .gitignore for %q: %w", dirRel, err)
-	}
-	defer ig.trim(n)
-	return r.scanCSharpEntries(dirRel, ig, m, scan)
-}
-
-// scanCSharpEntries scans the entries of dirRel, whose ignore patterns ig already carries.
-func (r *Repo) scanCSharpEntries(dirRel string, ig *ignoreSet, m *fileMemo, scan *csharpScan) error {
-	osEntries, err := os.ReadDir(r.absDir(dirRel))
-	if err != nil {
-		return fmt.Errorf("engine: read dir %q: %w", dirRel, err)
-	}
-	for _, entry := range osEntries {
-		childRel := joinRel(dirRel, entry.Name())
-		if ig.match(childRel, entry.IsDir()) || entry.Type()&fs.ModeSymlink != 0 {
-			continue
-		}
-		if entry.IsDir() {
-			if err := r.scanCSharpDir(childRel, ig, m, scan); err != nil {
-				return err
-			}
-			continue
-		}
-		if lang, ok := LanguageForExtension(filepath.Ext(entry.Name())); !ok || lang != "csharp" {
-			continue
-		}
-		scan.add(dirRel, entry.Name(), m.record(dirRel, entry.Name(), true))
-	}
-	return nil
 }
 
 // add records the file base inside dirRel, as read into rec.

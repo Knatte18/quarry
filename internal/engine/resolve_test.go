@@ -223,11 +223,11 @@ func TestSpansOf_IgnoreFilter(t *testing.T) {
 	}
 }
 
-// TestSpansOf_LanguageUnsupported asserts a non-Go Lang is rejected with ErrLanguageUnsupported,
+// TestSpansOf_LanguageUnsupported asserts a Lang the engine resolves no glyph of is rejected with ErrLanguageUnsupported,
 // wrapped so errors.Is still succeeds.
 func TestSpansOf_LanguageUnsupported(t *testing.T) {
 	r := openModuleRepo(t)
-	g := glyph.Glyph{Lang: glyph.Language("python"), Unit: "internal/engine/testdata/tree/pkg", Name: "Alpha"}
+	g := glyph.Glyph{Lang: glyph.Language("rust"), Unit: "internal/engine/testdata/tree/pkg", Name: "Alpha"}
 
 	_, err := r.SpansOf(g)
 	if !errors.Is(err, ErrLanguageUnsupported) {
@@ -305,6 +305,9 @@ func TestStatusForMatches(t *testing.T) {
 	partialType := Symbol{Kind: KindType, Partial: true}
 	partialMethod := Symbol{Kind: KindMethod, Partial: true}
 	plainType := Symbol{Kind: KindType}
+	pythonProperty := glyph.Glyph{Lang: glyph.Python, Unit: "m", Owner: []string{"C"}, Name: "x"}
+	firstDeclaration := Symbol{Kind: KindMethod}
+	part := Symbol{Kind: KindMethod, Part: true}
 
 	tests := []struct {
 		name      string
@@ -327,6 +330,8 @@ func TestStatusForMatches(t *testing.T) {
 		{"CSharpNonPartial", csharpType, []Symbol{plainType, plainType}, false, StatusAmbiguous},
 		{"CSharpPartialAndNonPartial", csharpType, []Symbol{partialType, plainType}, false, StatusAmbiguous},
 		{"CSharpInitIsNotMultipart", csharpInit, make([]Symbol, 3), false, StatusAmbiguous},
+		{"PythonTwoDeclarationsWithParts", pythonProperty, []Symbol{firstDeclaration, part, firstDeclaration, part}, false, StatusAmbiguous},
+		{"GoPartsAreNotMultipart", fooGlyph, []Symbol{firstDeclaration, part}, false, StatusAmbiguous},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

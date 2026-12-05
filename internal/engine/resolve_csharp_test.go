@@ -180,8 +180,8 @@ func TestResolve_CSharp(t *testing.T) {
 			t.Fatalf("resolve returned error: %v", err)
 		}
 		assertBuilds(t, m.files.builds, nil)
-		if m.scans != 0 {
-			t.Errorf("scans = %d; want 0", m.scans)
+		if m.scans != 0 || m.pythonListings != 0 {
+			t.Errorf("scans/pythonListings = %d/%d; want 0/0", m.scans, m.pythonListings)
 		}
 	})
 }

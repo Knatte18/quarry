@@ -160,8 +160,10 @@ func tupleSetDiff(want, got []spanTuple) (missing, extra []spanTuple) {
 // to check something further about each one (TestRoundTrip_Loomyard's glyph.Parse round trip) does
 // not have to re-walk the tree to get it.
 //
-// Units are grouped by language as well: a Go unit is looked up through symbolsOfUnit as above,
-// and a C# unit through one scanCSharp result shared by every C# unit, built on first need.
+// Units are grouped by language as well, and each language has its own lookup.
+// A Go unit is looked up through symbolsOfUnit as above.
+// A C# unit is looked up through one scanCSharp result shared by every C# unit, built on first need.
+// A Python unit is looked up through the Python unit lookup over one listPython result, built the same way.
 func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 	t.Helper()
 
@@ -173,16 +175,13 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 	}
 	byUnit := make(map[languageUnit][]roundTripSymbol)
 	for _, sym := range walked {
-		// A Python unit has no lookup path to compare the walk against, so its symbols sit out the round trip.
-		if sym.lang == glyph.Python {
-			continue
-		}
 		key := languageUnit{lang: sym.lang, unit: sym.unit}
 		byUnit[key] = append(byUnit[key], sym)
 	}
 
 	files := newFileMemo(r, true)
 	var scan *csharpScan
+	var listing *pythonListing
 	for key, walkSyms := range byUnit {
 		unit := key.unit
 		ig := newIgnoreSet(r.root)
@@ -190,7 +189,8 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 			t.Fatalf("read .gitignore for %q: %v", ".", err)
 		}
 		var lookupSyms []Symbol
-		if key.lang == glyph.CSharp {
+		switch key.lang {
+		case glyph.CSharp:
 			if scan == nil {
 				var err error
 				if scan, err = r.scanCSharp(ig, files); err != nil {
@@ -198,7 +198,15 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 				}
 			}
 			lookupSyms = scan.symbols[unit]
-		} else {
+		case glyph.Python:
+			if listing == nil {
+				var err error
+				if listing, err = r.listPython(ig, files); err != nil {
+					t.Fatalf("listPython failed: %v", err)
+				}
+			}
+			lookupSyms = listing.symbols(unit, files)
+		default:
 			var err error
 			if lookupSyms, err = r.symbolsOfUnit(unit, ig, files); err != nil {
 				t.Fatalf("symbolsOfUnit(%q) failed: %v", unit, err)
@@ -248,6 +256,22 @@ func TestRoundTrip_QuarryItself(t *testing.T) {
 	assertSymbolRoundTrip(t, r)
 }
 
+// TestRoundTrip_PythonFixture runs the round trip over the Python fixture tree.
+// The tree holds source roots, a unit two files mint, overload stubs and property accessors.
+func TestRoundTrip_PythonFixture(t *testing.T) {
+	t.Parallel()
+	walked := assertSymbolRoundTrip(t, pythonFixtureRepo(t))
+	pythonSymbols := 0
+	for _, sym := range walked {
+		if sym.lang == glyph.Python {
+			pythonSymbols++
+		}
+	}
+	if pythonSymbols == 0 {
+		t.Error("the walk collected no Python symbols; the round trip checked no Python glyph")
+	}
+}
+
 // TestRoundTrip_Loomyard runs the same assertion over a whole Loomyard checkout, gated by
 // loomyardRepo and skipped under -short — a whole-repository, no-cache walk-then-lookup pass is
 // exactly the kind of test -short exists to let a developer skip.
@@ -267,13 +291,13 @@ func TestRoundTrip_Loomyard(t *testing.T) {
 	walked := assertSymbolRoundTrip(t, r)
 
 	for _, sym := range walked {
-		parsed, err := glyph.Parse(glyph.Go, sym.id)
+		parsed, err := glyph.Parse(sym.lang, sym.id)
 		if err != nil {
-			t.Errorf("glyph.Parse(Go, %q) failed: %v", sym.id, err)
+			t.Errorf("glyph.Parse(%s, %q) failed: %v", sym.lang, sym.id, err)
 			continue
 		}
 		if got := parsed.String(); got != sym.id {
-			t.Errorf("glyph.Parse(Go, %q).String() = %q; want %q", sym.id, got, sym.id)
+			t.Errorf("glyph.Parse(%s, %q).String() = %q; want %q", sym.lang, sym.id, got, sym.id)
 		}
 	}
 }

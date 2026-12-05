@@ -1,10 +1,12 @@
 // python.go implements the Python Strategy and the Python header, generated-file and test-file rules.
 // The strategy extracts classes and defs through class bodies, def bodies and compound-statement blocks.
+// It leaves overload stubs out and marks property accessors as parts of their property.
 // It registers itself under the canonical language name "python" from this file's own init.
 
 package engine
 
 import (
+	"errors"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -14,6 +16,9 @@ import (
 
 // pythonPackageInit is the base name of the file that makes a directory a Python package.
 const pythonPackageInit = "__init__.py"
+
+// errPythonStubOnly is the error of a dropped Python name with overload stubs and no implementation in its scope.
+var errPythonStubOnly = errors.New("engine: overload stubs with no implementation in their scope get no glyph")
 
 // pythonStrategy implements Strategy for Python source parsed by the linked tree-sitter-python grammar.
 type pythonStrategy struct{}
@@ -41,6 +46,13 @@ type pythonWalker struct {
 // A compound-statement block such as an if, try, with, for, while or match body belongs to the scope holding it.
 // A def inside an if in a class body is therefore a method.
 // Assignments, lambdas, comprehensions and type statements are never glyphed.
+//
+// A def decorated @overload, or with a dotted decorator ending in ".overload", is a stub and gets no glyph.
+// A name's implementation is a def of that name in its scope that is no stub.
+// A name with stubs and no implementation is reported once in the dropped list with errPythonStubOnly.
+// A def named N decorated @N.<attr>, such as @N.setter, after a declaration of N in its scope is marked Part.
+// Both rules read the decorator's spelling only, so a user decorator named overload hides its def too.
+//
 // An id that fails glyph.Parse is left out of the symbol slice and reported in the dropped list.
 // With unit "" every id fails.
 func (pythonStrategy) Symbols(unit string, root *ts.Node, src []byte) ([]Symbol, []DroppedSymbol) {
@@ -49,33 +61,104 @@ func (pythonStrategy) Symbols(unit string, root *ts.Node, src []byte) ([]Symbol,
 	return w.symbols, w.dropped
 }
 
-// walkScope visits the named children of n, which sits in the scope whose owner chain is owners;
-// inClass reports that the scope is a class body.
-// It descends through every node that is not a class or def, since only compound statements below a scope can hold one.
+// pythonDeclaration is one class or def of a scope, read before any of the scope's declarations is minted.
+type pythonDeclaration struct {
+	// span is the decorated definition holding definition when it has decorators, and definition itself otherwise.
+	span, definition *ts.Node
+	name             string
+	// stub reports a def decorated as an overload.
+	stub bool
+	// accessorOf is N for a def carrying a decorator @N.<attr>, and "" otherwise.
+	accessorOf string
+}
+
+// walkScope mints the declarations of the scope whose body is n, in source order.
+// It walks each one's body as the scope that declaration opens.
+// owners is the scope's owner chain, and inClass reports that the scope is a class body.
+// A stub is never minted, and its body is never walked.
 func (w *pythonWalker) walkScope(n *ts.Node, owners []string, inClass bool) {
+	var declarations []pythonDeclaration
+	w.collectScope(n, &declarations)
+
+	implemented := make(map[string]bool)
+	for _, d := range declarations {
+		if !d.stub && d.definition.Kind() == "function_definition" {
+			implemented[d.name] = true
+		}
+	}
+	declared := make(map[string]bool)
+	reported := make(map[string]bool)
+	for _, d := range declarations {
+		if d.stub {
+			if !implemented[d.name] && !reported[d.name] {
+				reported[d.name] = true
+				w.dropStubOnly(d, owners)
+			}
+			continue
+		}
+		part := d.accessorOf == d.name && declared[d.name]
+		declared[d.name] = true
+		w.declare(d, owners, inClass, part)
+	}
+}
+
+// collectScope appends every class and def of the scope n belongs to, in source order.
+// It descends through every node that is not a class or def, since only compound statements below a scope can hold one.
+func (w *pythonWalker) collectScope(n *ts.Node, declarations *[]pythonDeclaration) {
 	for i := uint(0); i < n.NamedChildCount(); i++ {
 		child := n.NamedChild(i)
 		switch child.Kind() {
 		case "decorated_definition":
 			if definition := child.ChildByFieldName("definition"); definition != nil {
-				w.declare(child, definition, owners, inClass)
+				*declarations = append(*declarations, w.readDeclaration(child, definition))
 			}
 		case "class_definition", "function_definition":
-			w.declare(child, child, owners, inClass)
+			*declarations = append(*declarations, w.readDeclaration(child, child))
 		default:
-			w.walkScope(child, owners, inClass)
+			w.collectScope(child, declarations)
 		}
 	}
 }
 
-// declare mints the symbol of definition, a class or def, and walks its body as the scope it opens.
-// span is the decorated definition holding definition when it has decorators, and definition itself otherwise.
-func (w *pythonWalker) declare(span, definition *ts.Node, owners []string, inClass bool) {
-	name := ""
+// readDeclaration reads the name of definition and, for a def, what its decorators make it.
+// A decorator is read in its identifier form (@overload) and its attribute form (@typing.overload, @x.setter) only.
+func (w *pythonWalker) readDeclaration(span, definition *ts.Node) pythonDeclaration {
+	d := pythonDeclaration{span: span, definition: definition}
 	if nameNode := definition.ChildByFieldName("name"); nameNode != nil {
-		name = NodeText(nameNode, w.src)
+		d.name = NodeText(nameNode, w.src)
 	}
-	isClass := definition.Kind() == "class_definition"
+	if span == definition || definition.Kind() != "function_definition" {
+		return d
+	}
+	for i := uint(0); i < span.NamedChildCount(); i++ {
+		decorator := span.NamedChild(i)
+		if decorator.Kind() != "decorator" || decorator.NamedChildCount() == 0 {
+			continue
+		}
+		expression := decorator.NamedChild(0)
+		switch expression.Kind() {
+		case "identifier":
+			if NodeText(expression, w.src) == "overload" {
+				d.stub = true
+			}
+		case "attribute":
+			object := expression.ChildByFieldName("object")
+			attribute := expression.ChildByFieldName("attribute")
+			switch {
+			case attribute != nil && NodeText(attribute, w.src) == "overload":
+				d.stub = true
+			case object != nil && object.Kind() == "identifier":
+				d.accessorOf = NodeText(object, w.src)
+			}
+		}
+	}
+	return d
+}
+
+// declare mints the symbol of d and walks its body as the scope it opens.
+// part reports that d is a part of an earlier declaration of its name in its scope.
+func (w *pythonWalker) declare(d pythonDeclaration, owners []string, inClass, part bool) {
+	isClass := d.definition.Kind() == "class_definition"
 	kind := KindFunction
 	switch {
 	case isClass:
@@ -83,21 +166,40 @@ func (w *pythonWalker) declare(span, definition *ts.Node, owners []string, inCla
 	case inClass:
 		kind = KindMethod
 	}
-	body := definition.ChildByFieldName("body")
-	w.mint(kind, span, definition, body, owners, name)
+	body := d.definition.ChildByFieldName("body")
+	w.mint(kind, d, body, owners, part)
 
 	if body != nil {
-		chain := append(append([]string(nil), owners...), name)
+		chain := append(append([]string(nil), owners...), d.name)
 		w.walkScope(body, chain, isClass)
 	}
 }
 
-// mint builds the Symbol for one class or def, or records it as dropped when its id does not parse.
-func (w *pythonWalker) mint(kind Kind, span, definition, body *ts.Node, owners []string, name string) {
+// glyphOf returns the glyph of the name declared in the scope whose owner chain is owners.
+func (w *pythonWalker) glyphOf(owners []string, name string) glyph.Glyph {
 	g := glyph.Glyph{Lang: glyph.Python, Unit: w.unit, Name: name}
 	if len(owners) > 0 {
 		g.Owner = append([]string(nil), owners...)
 	}
+	return g
+}
+
+// dropStubOnly reports the stub d, the first of a name with no implementation, in the dropped list.
+// Its error is the parse error when its id does not parse, and errPythonStubOnly otherwise.
+func (w *pythonWalker) dropStubOnly(d pythonDeclaration, owners []string) {
+	id := w.glyphOf(owners, d.name).String()
+	declStart, _, declEnd := goDeclOffsets(d.span, d.definition.ChildByFieldName("body"))
+	err := errPythonStubOnly
+	if _, parseErr := glyph.Parse(glyph.Python, id); parseErr != nil {
+		err = parseErr
+	}
+	w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
+}
+
+// mint builds the Symbol for d, or records it as dropped when its id does not parse.
+func (w *pythonWalker) mint(kind Kind, d pythonDeclaration, body *ts.Node, owners []string, part bool) {
+	span, definition := d.span, d.definition
+	g := w.glyphOf(owners, d.name)
 	id := g.String()
 	declStart, bodyStart, declEnd := goDeclOffsets(span, body)
 	if _, err := glyph.Parse(glyph.Python, id); err != nil {
@@ -119,6 +221,7 @@ func (w *pythonWalker) mint(kind Kind, span, definition, body *ts.Node, owners [
 		DeclStart: declStart,
 		BodyStart: bodyStart,
 		DeclEnd:   declEnd,
+		Part:      part,
 	}
 	if kind == KindType {
 		sym.HeadStart = start

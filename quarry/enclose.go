@@ -111,7 +111,6 @@ func (r *Repo) locationFor(target string) engine.Location {
 //
 // A .py file is answered with its Python glyphs, whose unit is its dotted module path.
 // A .py file whose path spells no unit answers lossy with no members.
-// Resolve does not answer Python glyphs, so a found .py answer will not Resolve.
 //
 // Enclose mints the glyphs a table-of-contents query mints for the file,
 // and Resolve does not find three of those cases, so a found answer there will not Resolve:

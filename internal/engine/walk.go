@@ -45,6 +45,37 @@ func joinRel(parent, child string) string {
 	return parent + "/" + child
 }
 
+// visitTreeFiles calls visit with the directory and base name of every file the walk would list below dirRel.
+// It applies the walk's ignore rules and never follows a symlink.
+// ig must already carry dirRel's own patterns;
+// each subdirectory's patterns are extended for its subtree and trimmed after it.
+func (r *Repo) visitTreeFiles(dirRel string, ig *ignoreSet, visit func(dirRel, base string)) error {
+	osEntries, err := os.ReadDir(r.absDir(dirRel))
+	if err != nil {
+		return fmt.Errorf("engine: read dir %q: %w", dirRel, err)
+	}
+	for _, entry := range osEntries {
+		childRel := joinRel(dirRel, entry.Name())
+		if ig.match(childRel, entry.IsDir()) || entry.Type()&fs.ModeSymlink != 0 {
+			continue
+		}
+		if !entry.IsDir() {
+			visit(dirRel, entry.Name())
+			continue
+		}
+		n, err := ig.extend(childRel)
+		if err != nil {
+			return fmt.Errorf("engine: read .gitignore for %q: %w", childRel, err)
+		}
+		err = r.visitTreeFiles(childRel, ig, visit)
+		ig.trim(n)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // unitFor derives the glyph unit a file belongs to, from the directory's own repository-relative
 // path dirRel, the directory's dominant package clause dirPkg, and this file's own package clause
 // fileClause.

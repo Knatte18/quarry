@@ -1,9 +1,13 @@
 // python_test.go covers PythonUnit over in-memory __init__.py presence.
-// It also covers the Python Strategy's heads, docstrings and generated-file rule over in-memory source.
+// It also covers the Python Strategy over in-memory source:
+// its heads, docstrings, generated-file rule, overload stubs and property accessors.
 
 package engine
 
 import (
+	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -59,28 +63,93 @@ func TestPythonUnit(t *testing.T) {
 }
 
 // extractPython parses src as Python and runs the Python strategy over it with the given unit.
-// It returns the minted symbols and whether the strategy reports the file generated.
-func extractPython(t *testing.T, unit, src string) ([]Symbol, bool) {
+// It returns the minted symbols, the dropped declarations and whether the strategy reports the file generated.
+func extractPython(t *testing.T, unit, src string) ([]Symbol, []DroppedSymbol, bool) {
 	t.Helper()
 	strategy, ok := StrategyFor("python")
 	if !ok {
 		t.Fatal(`StrategyFor("python") reported ok == false; want the registered Python strategy`)
 	}
 	var symbols []Symbol
+	var dropped []DroppedSymbol
 	var generated bool
 	b := []byte(src)
 	err := treesitter.WithTree("python", b, func(root *ts.Node, partial bool) error {
 		if partial {
 			t.Errorf("parse of %q is partial; want a clean parse", src)
 		}
-		symbols, _ = strategy.Symbols(unit, root, b)
+		symbols, dropped = strategy.Symbols(unit, root, b)
 		generated = strategy.Generated(root, b)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf(`treesitter.WithTree("python", ...) returned error: %v`, err)
 	}
-	return symbols, generated
+	return symbols, dropped, generated
+}
+
+func TestPythonStrategy_StubsAndAccessors(t *testing.T) {
+	t.Parallel()
+	const property = "class C:\n    @property\n    def x(self):\n        pass\n\n    @x.setter\n    def x(self, v):\n        pass\n\n    @x.deleter\n    def x(self):\n        pass\n"
+	tests := []struct {
+		name string
+		src  string
+		// wantSymbols is each minted symbol's id and line, with "+part" appended to a part.
+		wantSymbols []string
+		wantDropped []string
+	}{
+		{
+			"OverloadStubsBesideTheirImplementation",
+			"@overload\ndef f(x: int) -> int: ...\n@typing.overload\ndef f(x: str) -> str: ...\ndef f(x):\n    pass\n",
+			[]string{"m#f 5"}, nil,
+		},
+		{
+			"StubOnlyNameIsDroppedOnce",
+			"@overload\ndef f(x: int) -> int: ...\n@overload\ndef f(x: str) -> str: ...\ndef g():\n    pass\n",
+			[]string{"m#g 5"}, []string{"m#f"},
+		},
+		{
+			"StubOnlyMethod",
+			"class C:\n    @overload\n    def f(self) -> int: ...\n",
+			[]string{"m#C 1"}, []string{"m#C.f"},
+		},
+		{
+			"ImplementationInABranchCountsForTheScope",
+			"@overload\ndef f(x: int) -> int: ...\nif X:\n    def f(x):\n        pass\n",
+			[]string{"m#f 4"}, nil,
+		},
+		{"PropertyAccessorsAreParts", property, []string{"m#C 1", "m#C.x 2", "m#C.x 6+part", "m#C.x 10+part"}, nil},
+		{"AccessorWithoutAnEarlierDeclarationIsNoPart", "@x.setter\ndef x(v):\n    pass\n", []string{"m#x 1"}, nil},
+		{"AccessorOfAnotherNameIsNoPart", "def x():\n    pass\n@x.setter\ndef y():\n    pass\n", []string{"m#x 1", "m#y 3"}, nil},
+		{"RedefinitionIsNoPart", "if X:\n    def f():\n        pass\nelse:\n    def f():\n        pass\n", []string{"m#f 2", "m#f 5"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			symbols, dropped, _ := extractPython(t, "m", tt.src)
+			var gotSymbols []string
+			for _, sym := range symbols {
+				entry := fmt.Sprintf("%s %d", sym.ID, sym.Start)
+				if sym.Part {
+					entry += "+part"
+				}
+				gotSymbols = append(gotSymbols, entry)
+			}
+			if !reflect.DeepEqual(gotSymbols, tt.wantSymbols) {
+				t.Errorf("Symbols(%q) = %v; want %v", tt.src, gotSymbols, tt.wantSymbols)
+			}
+			var gotDropped []string
+			for _, drop := range dropped {
+				gotDropped = append(gotDropped, drop.ID)
+				if !errors.Is(drop.Err, errPythonStubOnly) {
+					t.Errorf("dropped %s error = %v; want errPythonStubOnly", drop.ID, drop.Err)
+				}
+			}
+			if !reflect.DeepEqual(gotDropped, tt.wantDropped) {
+				t.Errorf("Symbols(%q) dropped = %v; want %v", tt.src, gotDropped, tt.wantDropped)
+			}
+		})
+	}
 }
 
 func TestPythonStrategy_HeadsAndDocstrings(t *testing.T) {
@@ -110,7 +179,7 @@ func TestPythonStrategy_HeadsAndDocstrings(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			symbols, generated := extractPython(t, "m", tt.src)
+			symbols, _, generated := extractPython(t, "m", tt.src)
 			if generated != tt.wantGenerated {
 				t.Errorf("Generated(%q) = %v; want %v", tt.src, generated, tt.wantGenerated)
 			}

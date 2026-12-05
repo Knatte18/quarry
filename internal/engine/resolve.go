@@ -1,12 +1,12 @@
 // resolve.go implements the internal span lookup and the exported resolve verb built on it.
-// Repo.unitDirs maps a glyph unit back to the directory or directories that hold it,
-// Repo.symbolsOfUnit reads those directories' files once, through the per-call record memo, and
-// returns every symbol they declare, and Repo.SpansOf is the single-glyph convenience the round
-// trip is written against — Resolve and Expand are built on symbolsOfUnit through the per-call
-// unitMemo instead, whose record memo is shared by their self and member targets, so each file is
-// read once per call rather than once per glyph. SpansOf still returns an empty slice with no status
-// when nothing matches; Repo.Resolve, above it in this file, holds the status vocabulary and
-// promotes unitDirs' collision flag into it.
+// A target is parsed under the Go, C# and Python alphabets.
+// Each accepting alphabet answers on its own, and the answers merge into the target's one answer.
+// Repo.unitDirs maps a Go unit back to the directory or directories that hold it.
+// Repo.symbolsOfUnit reads those directories' files once, through the per-call record memo.
+// A C# unit comes from the call's namespace scan and a Python unit from the call's .py listing.
+// Resolve and Expand read every unit through the per-call unitMemo.
+// Its record memo is shared by their self and member targets, so each file is read once per call.
+// Repo.SpansOf is the single-glyph convenience the round trip is written against, and it has no status vocabulary.
 
 package engine
 
@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -106,6 +107,10 @@ type unitMemo struct {
 	scan *csharpScan
 	// scans counts the C# scans requested, a test seam like extractions: read by tests and never by production code.
 	scans int
+	// pyListing is the call's Python listing, nil until a target parsing under glyph.Python first needs it.
+	pyListing *pythonListing
+	// pythonListings counts the Python listings requested, a test seam like scans.
+	pythonListings int
 }
 
 // newUnitMemo builds an empty unitMemo for r, with an ignore set carrying the repository root's own
@@ -156,6 +161,77 @@ func (m *unitMemo) dirsOf(unit string) unitDirsResult {
 	return res
 }
 
+// unitExists reports whether g's unit exists under g's own alphabet:
+// a Go directory, a namespace some C# file declares, or a module some Python file mints.
+// collision reports that a Go unit's glyph string names two directories, as unitDirs describes.
+func (m *unitMemo) unitExists(g glyph.Glyph) (exists, collision bool, err error) {
+	switch g.Lang {
+	case glyph.CSharp:
+		scan, err := m.csharp()
+		if err != nil {
+			return false, false, err
+		}
+		return scan.declares(g.Unit), false, nil
+	case glyph.Python:
+		listing, err := m.python()
+		if err != nil {
+			return false, false, err
+		}
+		return listing.mints(g.Unit), false, nil
+	default:
+		res := m.dirsOf(g.Unit)
+		return len(res.dirs) > 0, res.collision, nil
+	}
+}
+
+// unitSymbols returns every symbol of g's unit under g's own alphabet, ordered by file then start line.
+func (m *unitMemo) unitSymbols(g glyph.Glyph) ([]Symbol, error) {
+	switch g.Lang {
+	case glyph.CSharp:
+		scan, err := m.csharp()
+		if err != nil {
+			return nil, err
+		}
+		return scan.symbols[g.Unit], nil
+	case glyph.Python:
+		listing, err := m.python()
+		if err != nil {
+			return nil, err
+		}
+		return listing.symbols(g.Unit, m.files), nil
+	default:
+		return m.symbolsOf(g.Unit)
+	}
+}
+
+// resolvedLanguages are the alphabets a target is parsed under, in the order their answers are gathered.
+var resolvedLanguages = []glyph.Language{glyph.Go, glyph.CSharp, glyph.Python}
+
+// parseTarget returns target's parse under every alphabet in resolvedLanguages that accepts it, in that order.
+// A target only the Python alphabet accepts counts as accepted only when the repository holds a .py file.
+// In a repository with none it keeps the rejection it has without Python.
+// Telling the two cases apart costs the call its Python listing.
+// An empty result means target is rejected, with the error rejectionFor selects.
+// The error is an engine failure building the listing.
+func (m *unitMemo) parseTarget(target string) ([]glyph.Glyph, error) {
+	var parsed []glyph.Glyph
+	for _, lang := range resolvedLanguages {
+		if g, err := glyph.Parse(lang, target); err == nil {
+			parsed = append(parsed, g)
+		}
+	}
+	if len(parsed) == 1 && parsed[0].Lang == glyph.Python {
+		listing, err := m.python()
+		if err != nil {
+			return nil, err
+		}
+		if !listing.hasFiles {
+			return nil, nil
+		}
+	}
+	return parsed, nil
+}
+
 // statusForMatches is the whole decision Resolve and Expand turn on, expressed once so the two
 // verbs can never disagree about what a glyph resolves to. Its rows, checked in this exact order:
 //
@@ -176,7 +252,9 @@ func (m *unitMemo) dirsOf(unit string) unitDirsResult {
 //     functions is still init and still multipart.
 //  5. For a C# glyph, a set whose every match carries the partial modifier and has one kind is
 //     StatusMultipart: the parts of a partial type or method are one declaration in several places.
-//  6. Everything else is StatusAmbiguous.
+//  6. For a Python glyph, one first declaration followed by matches that are all marked Part is StatusMultipart:
+//     a property and its accessors are one declaration in several places.
+//  7. Everything else is StatusAmbiguous.
 //
 // statusForMatches does not evaluate build constraints: doing so would make the answer depend on a
 // GOOS and GOARCH the engine does not know and the caller did not state, and reporting both
@@ -195,9 +273,24 @@ func statusForMatches(g glyph.Glyph, matches []Symbol, collision bool) Status {
 		return StatusMultipart
 	case g.Lang == glyph.CSharp && partsOfOneDeclaration(matches):
 		return StatusMultipart
+	case g.Lang == glyph.Python && partsOfFirstDeclaration(matches):
+		return StatusMultipart
 	default:
 		return StatusAmbiguous
 	}
+}
+
+// partsOfFirstDeclaration reports whether the first symbol in matches is no part and every later one is.
+func partsOfFirstDeclaration(matches []Symbol) bool {
+	if matches[0].Part {
+		return false
+	}
+	for _, sym := range matches[1:] {
+		if !sym.Part {
+			return false
+		}
+	}
+	return true
 }
 
 // partsOfOneDeclaration reports whether every symbol in matches carries the partial modifier and all share one kind.
@@ -236,9 +329,10 @@ func sameParams(a, b []string) bool {
 // resolveGlyphTarget answers one glyph target — every target, now that the engine no longer
 // classifies a target as a path before reaching here.
 //
-// It parses target under glyph.Go and glyph.CSharp.
+// It parses target through parseTarget.
 // Each alphabet that accepts it answers on its own through resolveIn, and mergeResolve combines the answers into the one the target gets.
-// A call that offers no C# target never builds the C# scan.
+// A self glyph's answers pass through foldPackageInit first.
+// A call that offers no C# target never builds the C# scan, and one that offers no Python target never lists .py files.
 //
 // When no alphabet accepts target, it returns a ResolveResult whose Target is the argument and whose Status is left empty.
 // Its Error is the error rejectionFor selects, and its Reason is that error's *glyph.ParseError reason.
@@ -248,31 +342,16 @@ func sameParams(a, b []string) bool {
 // A bare repository-relative path with no "#" lands on this shape too, with ReasonNoSeparator.
 // Should errors.As ever fail — glyph.Parse returns nothing else, so it cannot — Reason is left empty rather than panicking on a nil pointer.
 //
-// An error from resolveIn is returned as this function's error and fails the whole call:
+// An error from parseTarget or resolveIn is returned as this function's error and fails the whole call:
 // an engine read failure is not an answer about a glyph,
 // and a unit that failed to read would otherwise answer not_found for every glyph in it, which a done-check reads as success.
 func (r *Repo) resolveGlyphTarget(target string, m *unitMemo) (ResolveResult, error) {
-	var answers []alphabetAnswer
-	var goErr, csharpErr error
-	for _, lang := range []glyph.Language{glyph.Go, glyph.CSharp} {
-		g, err := glyph.Parse(lang, target)
-		if err != nil {
-			if lang == glyph.Go {
-				goErr = err
-			} else {
-				csharpErr = err
-			}
-			continue
-		}
-		answer, err := r.resolveIn(g, target, m)
-		if err != nil {
-			return ResolveResult{}, err
-		}
-		answers = append(answers, answer)
+	parsed, err := m.parseTarget(target)
+	if err != nil {
+		return ResolveResult{}, err
 	}
-
-	if len(answers) == 0 {
-		err := rejectionFor(goErr, csharpErr)
+	if len(parsed) == 0 {
+		err := rejectionFor(target)
 		reason := ""
 		var parseErr *glyph.ParseError
 		if errors.As(err, &parseErr) {
@@ -280,14 +359,47 @@ func (r *Repo) resolveGlyphTarget(target string, m *unitMemo) (ResolveResult, er
 		}
 		return ResolveResult{Target: target, Error: err.Error(), Reason: reason}, nil
 	}
+
+	answers := make([]alphabetAnswer, 0, len(parsed))
+	for _, g := range parsed {
+		answer, err := r.resolveIn(g, target, m)
+		if err != nil {
+			return ResolveResult{}, err
+		}
+		answers = append(answers, answer)
+	}
+	if parsed[0].IsSelf() {
+		answers = foldPackageInit(parsed[0].Unit, answers)
+	}
 	return mergeResolve(target, answers), nil
 }
 
-// rejectionFor returns the parse error to report for a target that neither alphabet accepts, unchanged so errors.As still reaches its *glyph.ParseError.
+// foldPackageInit drops the Python answer to the self glyph unit# when the Go answer already covers it:
+// the Go alphabet found unit as a directory, and the one file minting the Python unit is that directory's __init__.py.
+// A flat-layout package's directory self glyph thereby keeps answering the directory listing.
+// Every other answer is returned as it came.
+func foldPackageInit(unit string, answers []alphabetAnswer) []alphabetAnswer {
+	goDirectory := slices.ContainsFunc(answers, func(answer alphabetAnswer) bool {
+		return answer.lang == glyph.Go && answer.res.Status == StatusFound && answer.res.Listing != nil && answer.res.Listing.Dir == unit
+	})
+	if !goDirectory {
+		return answers
+	}
+	packageInit := []string{joinRel(unit, pythonPackageInit)}
+	return slices.DeleteFunc(answers, func(answer alphabetAnswer) bool {
+		return answer.lang == glyph.Python && slices.Equal(answer.minters, packageInit)
+	})
+}
+
+// rejectionFor returns the parse error to report for target, which no alphabet accepts.
+// The error is returned unchanged, so errors.As still reaches its *glyph.ParseError.
+// Python adds no reason of its own: the error is C#'s or Go's.
 // It is C#'s error when the target's unit half is a valid C# unit and its member holds a character outside the Go member alphabet ("(", "[", "<", "~", "@" or a space).
 // The target then reads as a C# glyph spelled wrongly.
 // Otherwise it is Go's error.
-func rejectionFor(goErr, csharpErr error) error {
+func rejectionFor(target string) error {
+	_, goErr := glyph.Parse(glyph.Go, target)
+	_, csharpErr := glyph.Parse(glyph.CSharp, target)
 	var parseErr *glyph.ParseError
 	if !errors.As(csharpErr, &parseErr) {
 		return goErr
@@ -306,13 +418,16 @@ type alphabetAnswer struct {
 	self bool
 	// res carries Target, ID, Status and the matches, and no Unit: mergeResolve decides it.
 	res ResolveResult
-	// unitFound reports that the alphabet's unit exists: a Go directory, or a declared C# namespace.
+	// unitFound reports that the alphabet's unit exists: a Go directory, a declared C# namespace or a minted Python module.
 	unitFound bool
+	// minters lists the files minting a Python self glyph's unit, in path order.
+	minters []string
 }
 
 // resolveIn answers g, the parse of target under one alphabet.
-// Go answers through the unit's directories, C# through the call's namespace scan.
-// A self glyph is answered by resolveSelfTarget for Go and csharpSelfTarget for C#.
+// Go answers through the unit's directories and C# through the call's namespace scan.
+// Python answers through the call's .py listing.
+// A self glyph is answered by resolveSelfTarget for Go, csharpSelfTarget for C# and pythonSelfTarget for Python.
 // A member glyph is answered by matching the unit's symbols with matchesFor and statusForMatches.
 // A Go unit whose "_test" suffix strips to a real directory that holds no external test package still reports its unit found.
 // The directory is there, and a card creating that package's first file is exactly the case that wants it.
@@ -323,24 +438,20 @@ func (r *Repo) resolveIn(g glyph.Glyph, target string, m *unitMemo) (alphabetAns
 	answer := alphabetAnswer{lang: g.Lang, self: g.IsSelf()}
 	res := ResolveResult{Target: target, ID: g.String()}
 
-	var dirsRes unitDirsResult
-	var scan *csharpScan
-	var err error
-	if g.Lang == glyph.CSharp {
-		if scan, err = m.csharp(); err != nil {
-			return alphabetAnswer{}, err
-		}
-		answer.unitFound = scan.declares(g.Unit)
-	} else {
-		dirsRes = m.dirsOf(g.Unit)
-		answer.unitFound = len(dirsRes.dirs) > 0
+	exists, collision, err := m.unitExists(g)
+	if err != nil {
+		return alphabetAnswer{}, err
 	}
+	answer.unitFound = exists
 
 	if answer.self {
 		var self ResolveResult
-		if g.Lang == glyph.CSharp {
+		switch g.Lang {
+		case glyph.CSharp:
 			self, err = r.csharpSelfTarget(g.Unit, m)
-		} else {
+		case glyph.Python:
+			self, answer.minters, err = r.pythonSelfTarget(g.Unit, m)
+		default:
 			self, err = r.resolveSelfTarget(g.Unit, m)
 		}
 		if err != nil {
@@ -352,14 +463,12 @@ func (r *Repo) resolveIn(g glyph.Glyph, target string, m *unitMemo) (alphabetAns
 		return answer, nil
 	}
 
-	var symbols []Symbol
-	if g.Lang == glyph.CSharp {
-		symbols = scan.symbols[g.Unit]
-	} else if symbols, err = m.symbolsOf(g.Unit); err != nil {
+	symbols, err := m.unitSymbols(g)
+	if err != nil {
 		return alphabetAnswer{}, err
 	}
 	matches := matchesFor(symbols, g)
-	res.Status = statusForMatches(g, matches, dirsRes.collision)
+	res.Status = statusForMatches(g, matches, collision)
 	switch res.Status {
 	case StatusFound, StatusMultipart:
 		res.Symbols = matches
@@ -375,8 +484,8 @@ func (r *Repo) resolveIn(g glyph.Glyph, target string, m *unitMemo) (alphabetAns
 // found when an accepting alphabet found its unit, not_found otherwise.
 //
 //   - One alphabet matches: its answer stands.
-//   - Two match a member glyph: ambiguous, with the candidates of both, each carrying its language.
-//   - Two match a self glyph: ambiguous, with no candidates and Languages naming both.
+//   - Several match a member glyph: ambiguous, with the candidates of each, each carrying its language.
+//   - Several match a self glyph: ambiguous, with no candidates or listings and Languages naming each.
 //   - None matches: not_found.
 func mergeResolve(target string, answers []alphabetAnswer) ResolveResult {
 	var matched []alphabetAnswer
@@ -727,7 +836,7 @@ func sameOwner(a, b []string) bool {
 // SpansOf returns every declaration g names: an empty slice, never nil, when nothing matches, and a
 // nil error alongside it — there is no status vocabulary here, unlike Resolve's
 // found/multipart/ambiguous/not_found.
-// It returns ErrLanguageUnsupported, wrapped, when g.Lang is neither glyph.Go nor glyph.CSharp,
+// It returns ErrLanguageUnsupported, wrapped, when g.Lang is not glyph.Go, glyph.CSharp or glyph.Python,
 // so the error names the real cause rather than surfacing as a directory that happens to not exist.
 //
 // SpansOf then validates g by round-tripping it through glyph.Parse(g.Lang, g.String()), returning
@@ -738,9 +847,8 @@ func sameOwner(a, b []string) bool {
 // produced true rather than aspirational: a hand-built Glyph naming the empty root unit is rejected
 // here before any directory is ever read.
 //
-// It then builds a fresh ignoreSet for the repository root carrying the root's own patterns only —
-// newIgnoreSet(r.root) followed by one extend(".") — and extracts the unit's symbols with a throwaway record memo.
-// A Go glyph goes through symbolsOfUnit, a C# glyph through a fresh C# scan.
+// It then reads the unit's symbols through a fresh unitMemo, as Resolve does, and discards the memo.
+// A Go glyph goes through symbolsOfUnit, a C# glyph through a C# scan and a Python glyph through a .py listing.
 // The result is filtered with matchesFor, the filter Resolve applies.
 //
 // A self glyph reaches this function's own inline owner-and-name filter exactly like any other
@@ -749,27 +857,18 @@ func sameOwner(a, b []string) bool {
 // SpansOf has no status vocabulary, and "nothing matches" is exactly what an empty slice with a nil
 // error means here; a self glyph needs no branch of its own.
 func (r *Repo) SpansOf(g glyph.Glyph) ([]Symbol, error) {
-	if g.Lang != glyph.Go && g.Lang != glyph.CSharp {
+	if !slices.Contains(resolvedLanguages, g.Lang) {
 		return nil, fmt.Errorf("engine: spans of %q: %w", g.String(), ErrLanguageUnsupported)
 	}
 	if _, err := glyph.Parse(g.Lang, g.String()); err != nil {
 		return nil, fmt.Errorf("engine: spans of %q: %w", g.String(), err)
 	}
 
-	ig := newIgnoreSet(r.root)
-	if _, err := ig.extend("."); err != nil {
-		return nil, fmt.Errorf("engine: read .gitignore for %q: %w", ".", err)
+	m, err := newUnitMemo(r)
+	if err != nil {
+		return nil, err
 	}
-
-	if g.Lang == glyph.CSharp {
-		scan, err := r.scanCSharp(ig, newFileMemo(r, true))
-		if err != nil {
-			return nil, err
-		}
-		return matchesFor(scan.symbols[g.Unit], g), nil
-	}
-
-	symbols, err := r.symbolsOfUnit(g.Unit, ig, newFileMemo(r, true))
+	symbols, err := m.unitSymbols(g)
 	if err != nil {
 		return nil, err
 	}

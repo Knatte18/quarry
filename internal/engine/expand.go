@@ -95,7 +95,7 @@ func (o expandOutcome) contributes() bool {
 // expand is Expand's unexported worker.
 // It takes the memo, rather than building its own, so a test can construct one, pass it in, and read extractions afterwards.
 //
-// It parses target under glyph.Go and glyph.CSharp.
+// It parses target through parseTarget, as Resolve does.
 // A target no alphabet accepts returns the zero ExpandAnswer and the parse error rejectionFor selects.
 // The error is wrapped as "engine: expand <target>: <err>" with %w, so errors.As still reaches the *glyph.ParseError.
 // This includes a target with no "#", which the grammar already rejects as its no-separator reason:
@@ -108,26 +108,17 @@ func (o expandOutcome) contributes() bool {
 // Each accepting alphabet answers through expandIn, and the answers merge:
 //
 //   - One alphabet whose answer is not not_found, a NotATypeError included: its answer or error stands.
-//   - Two such alphabets: ambiguous, with both raw match sets as candidates, each carrying its language.
-//   - None: not_found, with Unit found when either alphabet found its unit.
+//   - Several such alphabets: ambiguous, with their raw match sets as candidates, each carrying its language.
+//   - None: not_found, with Unit found when any alphabet found its unit.
 //
-// An error from expandIn other than a NotATypeError is returned as this call's own error.
+// An error from parseTarget, or from expandIn other than a NotATypeError, is returned as this call's own error.
 func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
-	var parsed []glyph.Glyph
-	var goErr, csharpErr error
-	for _, lang := range []glyph.Language{glyph.Go, glyph.CSharp} {
-		g, err := glyph.Parse(lang, target)
-		switch {
-		case err == nil:
-			parsed = append(parsed, g)
-		case lang == glyph.Go:
-			goErr = err
-		default:
-			csharpErr = err
-		}
+	parsed, err := m.parseTarget(target)
+	if err != nil {
+		return ExpandAnswer{}, err
 	}
 	if len(parsed) == 0 {
-		return ExpandAnswer{}, fmt.Errorf("engine: expand %s: %w", target, rejectionFor(goErr, csharpErr))
+		return ExpandAnswer{}, fmt.Errorf("engine: expand %s: %w", target, rejectionFor(target))
 	}
 	if parsed[0].IsSelf() {
 		return ExpandAnswer{}, &SelfGlyphError{ID: parsed[0].String()}
@@ -183,6 +174,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 
 // expandIn answers g, the parse of the target under one alphabet, and returns the alphabet's raw match set beside the answer.
 // A Go unit is read through its directories and a C# unit through the call's namespace scan.
+// A Python unit is read through the call's .py listing.
 // The match set is returned even alongside a *NotATypeError, so a caller merging alphabets can offer it as candidates.
 //
 // The matches are g's owner chain, name and parameters read through matchesFor.
@@ -196,8 +188,9 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 //  3. The kind gate: when no match is KindType, whatever the count, it returns the zero ExpandAnswer and a *NotATypeError
 //     carrying the glyph's string form and the kind of the first match in file-then-line order.
 //     This gives the several-declaration Go "init" glyph a defined answer, and a single non-type match too.
-//  4. StatusMultipart with a type among the matches, which only a C# glyph can produce: Status is StatusMultipart,
+//  4. StatusMultipart with every match a type: Status is StatusMultipart,
 //     Parts holds every part's head, and Members holds the members of all parts. There is no Head.
+//     A Python multipart set yields Parts only when every match is a type.
 //  5. Any other status than StatusFound with a type in the set: Status is StatusAmbiguous and Candidates is the match set.
 //     This covers build-tag duplicates and a mixed set naming a type and something else, where choosing would be a silent pick.
 //  6. StatusFound with a type: Status is StatusFound, with the head and members below.
@@ -215,29 +208,20 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 // For Go the owner chain of a type is empty, so the rule selects the symbols whose first owner is the type's name.
 // For a nested C# type it selects the nested type's members and never those of a top-level type of the same name,
 // and it includes an explicit interface implementation whose minted chain passes through the target's chain.
+// For a Python class it selects its methods and nested classes and the defs nested in them.
 // The unit's symbols are ordered by file then start line and the filter preserves that order.
 // Members is nil when nothing matches, so a type with no members is found with a head and nothing else.
 // Only the glyph's own unit is searched: the Go external test unit is a different unit and cannot declare members of this unit's types.
 func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, error) {
 	id := g.String()
 
-	var symbols []Symbol
-	var collision, unitFound bool
-	if g.Lang == glyph.CSharp {
-		scan, err := m.csharp()
-		if err != nil {
-			return ExpandAnswer{}, nil, err
-		}
-		symbols = scan.symbols[g.Unit]
-		unitFound = scan.declares(g.Unit)
-	} else {
-		dirsRes := m.dirsOf(g.Unit)
-		collision = dirsRes.collision
-		unitFound = len(dirsRes.dirs) > 0
-		var err error
-		if symbols, err = m.symbolsOf(g.Unit); err != nil {
-			return ExpandAnswer{}, nil, err
-		}
+	unitFound, collision, err := m.unitExists(g)
+	if err != nil {
+		return ExpandAnswer{}, nil, err
+	}
+	symbols, err := m.unitSymbols(g)
+	if err != nil {
+		return ExpandAnswer{}, nil, err
 	}
 
 	matches := matchesFor(symbols, g)
@@ -264,7 +248,7 @@ func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, err
 	if !hasType {
 		return ExpandAnswer{}, matches, &NotATypeError{ID: id, Kind: matches[0].Kind}
 	}
-	if status != StatusFound && status != StatusMultipart {
+	if status != StatusFound && (status != StatusMultipart || !allKindType(matches)) {
 		return ExpandAnswer{ID: id, Status: StatusAmbiguous, Candidates: matches}, matches, nil
 	}
 
@@ -291,6 +275,16 @@ func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, err
 		return ExpandAnswer{ID: id, Status: StatusMultipart, Parts: heads, Members: members}, matches, nil
 	}
 	return ExpandAnswer{ID: id, Status: StatusFound, Head: &heads[0], Members: members}, matches, nil
+}
+
+// allKindType reports whether every symbol in symbols has Kind KindType.
+func allKindType(symbols []Symbol) bool {
+	for _, sym := range symbols {
+		if sym.Kind != KindType {
+			return false
+		}
+	}
+	return true
 }
 
 // ownerStartsWith reports whether owner begins with every element of prefix, in order.

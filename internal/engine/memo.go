@@ -34,7 +34,7 @@ type fileRecord struct {
 	// lang is the file's language, set only when parsed.
 	lang string
 	// test and generated are the strategy's flags.
-	// lossy is the parse's partial-tree flag, also set when the strategy dropped an id it could not spell.
+	// lossy is the parse's partial-tree flag, also set when the strategy dropped a declaration it minted an id for.
 	test, generated, lossy bool
 	// clause is the file's package clause; hasClause reports it is non-empty.
 	clause    string
@@ -163,7 +163,8 @@ func lineCount(src []byte) int {
 // The bytes come from read, called with the file's repository-relative path.
 // A Python file's unit is computed from its path by PythonUnit with hasInit before extraction and handed to the strategy;
 // a Python file whose path spells no unit has every id dropped.
-// A strategy that dropped an id it could not spell makes the record lossy, whether or not symbols were requested.
+// A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
+// An id the strategy could not spell is one such drop.
 // A Python file whose path spells no unit is lossy too.
 // A read failure, invalid UTF-8 or a failed parse yields a record holding only err
 // (and lines, when the bytes were read);

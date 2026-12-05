@@ -8,8 +8,7 @@ stone, which is where quarry's names come from.
 This document is the contract. `docs/rewrite-plan.md` says how quarry implements it; Loomyard's plan
 format adopts it for card targets. Anything not stated here is not part of the contract.
 
-Go and C# are implemented; Python is not. The Python alphabet is specified here so the form is
-known to hold for it, and is implemented when it is wanted (`docs/rewrite-plan.md` §9).
+Go and C# are implemented. Python is implemented for `toc`, `resolve` and `expand`; `name` does not yet accept it.
 
 ## 1. One form, three alphabets
 
@@ -139,8 +138,13 @@ functions it resolves `multipart`, every one returned in run order (file order, 
 **Python.** `name` for a module-level `def` or `class`; `Class.name` for a method; nested classes
 chain, `Beta.Inner.handle`. No overloading, so no parentheses. A `def` decorated with
 `@typing.overload` is a typing declaration of the implementation that follows it, not a second
-symbol: the stubs have no glyph and the undecorated implementation is the symbol. Any other
-redefinition of a name in one scope is `ambiguous`.
+symbol: the stubs have no glyph and the undecorated implementation is the symbol.
+A decorator `@overload`, or a dotted one ending in `.overload`, marks a stub.
+A name with stubs and no implementation in its scope gets no glyph, and its file is reported `lossy`.
+A `def` named `N` decorated `@N.<attr>`, such as `@N.setter` or `@N.deleter`, after a declaration of `N` in its scope is a part of `N`,
+so a property and its accessors resolve `multipart`.
+Both rules read the decorator's spelling only: a user decorator named `overload` hides its `def`, and `@N.register` on a `def` named `N` makes a part.
+Any other redefinition of a name in one scope, such as the two branches of an `if`, is `ambiguous`.
 
 **C#.** `Type.Name` for members, nested types chain, `Outer.Inner.Name`. **A method, constructor,
 finalizer, operator or indexer always carries its parameter types**, in parentheses (brackets for an
@@ -258,11 +262,18 @@ are left out. The scan is a local of that call: each file is read at most once a
 afterwards. A call with no C# target scans nothing. A C# unit is found when some file declares it,
 and a declared namespace declares every prefix of itself: `namespace A.B;` declares `A.B` and `A`.
 
+A Python glyph needs a listing instead, because a module's unit comes from its path and the `__init__.py` files above it (§2).
+Each call that holds a target parsing as a Python glyph lists the repository's `.py` paths once, under the same ignore set and never following a symlink,
+and computes each path's unit.
+It parses only the files whose unit a target names, each at most once, and keeps nothing afterwards.
+A call with no Python target lists nothing.
+A Python unit is found when some file mints it; a module and a package, `a/b.py` beside `a/b/__init__.py`, can both mint `a.b`.
+
 | status | meaning |
 |---|---|
 | `found` | exactly one declaration |
-| `multipart` | one symbol the language lets be declared in several places: Go `init`, a C# `partial` type or partial method. Every part is returned. For C# it applies when every match carries the `partial` modifier and all are of one kind; Python never produces this |
-| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one module, or a match in two alphabets (below). The candidates are returned, with their files; nothing is chosen |
+| `multipart` | one symbol the language lets be declared in several places: Go `init`, a C# `partial` type or partial method, a Python property and its accessors. Every part is returned. For C# it applies when every match carries the `partial` modifier and all are of one kind; for Python when the matches are one first declaration and its `@N.<attr>` parts (§3) |
+| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one scope or in both files minting one unit, or a match in several alphabets (below). The candidates are returned, with their files; nothing is chosen |
 | `not_found` | no declaration matches. A C# method glyph without parentheses is `not_found`, not "all overloads". The answer also says whether the unit exists: `unit: found` when the directory, module or namespace is there and only the member is missing, `unit: not_found` otherwise. A Create card needs the first; a misspelled unit gives the second |
 
 C# parameters are part of the match. A glyph without parentheses matches only a declaration that
@@ -279,16 +290,26 @@ Resolution never guesses. There is no fuzzy matching, no case folding, no "did y
 that does not resolve is `not_found`; a caller that wants to see what exists asks `toc` or
 `expand`.
 
-In a repository with more than one language the glyph is tried against every alphabet that parses it, and each accepting alphabet answers on its own.
+In a repository with more than one language the glyph is tried against every alphabet that parses it, Go, C# and Python, and each accepting alphabet answers on its own.
 A Go unit that is a single path segment can spell the same string as a C# namespace: the directory `Norce.Models` and the namespace `Norce.Models` both give `Norce.Models#Foo`.
+A Python module can spell it too.
 If one alphabet matches, its answer stands, exactly as it would in a repository of one language.
-If two match a member glyph, the answer is `ambiguous` with the candidates of both, each marked by `language`.
-If two match a self glyph, the answer is `ambiguous` with no candidates and a `languages` list naming both in name order.
+If several match a member glyph, the answer is `ambiguous` with the candidates of each, each marked by `language`.
+If several match a self glyph, the answer is `ambiguous` with no candidates or listings and a `languages` list naming them in name order.
 If none matches, the answer is `not_found`, with `unit: found` when any accepting alphabet found the unit.
 There is no language prefix in the glyph to prevent this: the case is rare, and a prefix would be a second spelling.
-`expand` applies the same rule to its target, with the raw match sets of both alphabets as the candidates.
+`expand` applies the same rule to its target, with the raw match sets of the matching alphabets as the candidates.
 
-A target that no alphabet parses is rejected with one parse error.
+One exception keeps a package's directory addressable.
+When the Go alphabet finds the self glyph `p#` as the directory `p` and the one file minting the Python unit `p` is `p/__init__.py`, the Python answer drops out,
+so a flat-layout package's `mypkg#` answers the directory listing.
+The other alphabets still merge: a C# namespace `p` makes `p#` `ambiguous` with `languages`.
+A package self glyph the Go alphabet does not find as that directory, such as a nested `a.b#` or a `src/`-layout `mypkg#`, answers its `__init__.py` listing.
+
+A target only the Python alphabet parses, such as `a#A.B.int`, is answered by Python alone in a repository holding a `.py` file, so it can be `not_found` with `unit: not_found`.
+In a repository with no `.py` file it is rejected as it would be without Python.
+
+A target that no alphabet parses is rejected with one parse error; Python adds no reason of its own.
 It is C#'s when the unit half is a valid C# unit and the member holds a character outside Go's member alphabet (`(`, `[`, `<`, `~`, `@` or a space), so `Foo.Bar#Draw(Int32)` is told its canonical spelling.
 It is Go's otherwise, so `a/b#Draw(int)` keeps Go's reason.
 
@@ -303,6 +324,10 @@ A C# self glyph names a namespace, which spans directories, so its listing is a 
 A declared namespace with no symbol directly in it, such as `A` when only `A.B` holds symbols, is `found` with `listings: []`.
 The `listing` key is absent.
 An undeclared namespace is `not_found` with `unit: not_found`.
+
+A Python self glyph names a module, which is a file.
+`a.b#` is `found` with the `listing` of the one file minting `a.b`, the answer `toc` gives for that file.
+When several files mint it, the answer is `ambiguous` with `listings`, one file answer per minting file in path order.
 
 A directory named like a namespace makes the self glyph collide: `Norce.Models#` is both the Go path self glyph of the directory `Norce.Models` and the C# self glyph of the namespace, so it resolves `ambiguous`.
 The way out is to name the file or a member: a path self glyph spelled with the file, `Norce.Models/Foo.cs#`, which only the Go unit alphabet spells, or a member glyph such as `Norce.Models#Foo`.
@@ -327,6 +352,7 @@ The repository root cannot be addressed by `resolve` at all: a lone `#` fails as
 a `.` segment is rejected as a dot segment. `toc` on the root remains the way to ask what is there.
 
 `expand` of a type lists its members: every symbol of the unit whose owner chain starts with the type's own chain followed by its name, so `Ns#Outer.Inner` lists the members of the nested type and never those of a top-level `Inner`.
+A Python class's members include the defs nested in its methods.
 A C# type's head is its declaration through its base list and constraints, a strict subset of its span.
 A C# `partial` type resolves `multipart`, and its `expand` answers `parts`, one head per part, instead of `head`, with the members of every part sorted by file and line.
 
@@ -351,8 +377,7 @@ Measured cost (Loomyard, 4-core WSL2, in-process, source read fresh every time):
   here, and it is never optional: the canonical form keeps it, so a self glyph is never printed or
   accepted with it stripped.
 - In Go: package `github.com/Knatte18/quarry/glyph` — pure Go, no cgo, no dependencies, so that
-  any program can import it without the engine. `type Language`, with `Go` and `CSharp`
-  (`Python` is the name reserved for the alphabet still to come);
+  any program can import it without the engine. `type Language`, with `Go`, `CSharp` and `Python`;
   `type Glyph struct { Lang Language; Unit string; Owner []string; Name string; Params []string }`,
   where `Params` is nil for a glyph without parentheses and non-nil, possibly empty, for one with;
   `Parse(lang Language, s string) (Glyph, error)`; `Glyph.String()`;

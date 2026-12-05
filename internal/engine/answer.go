@@ -148,7 +148,11 @@ type Symbol struct {
 	// Partial is true for a C# type or method carrying the partial modifier.
 	// It is JSON-hidden and read by the resolve verb's multipart rule.
 	Partial bool `json:"-"`
-	// Language names the alphabet a candidate was found in, set only on a candidate of a glyph that two alphabets both match.
+	// Part is true for a Python def that is a part of an earlier declaration of its name in its scope.
+	// A property's setter is one.
+	// It is JSON-hidden and read by the resolve verb's multipart rule.
+	Part bool `json:"-"`
+	// Language names the alphabet a candidate was found in, set only on a candidate of a glyph that several alphabets match.
 	Language string `json:"language,omitempty"`
 }
 
@@ -246,7 +250,7 @@ type ResolveResult struct {
 	Symbols []Symbol `json:"symbols,omitempty"`
 	// Candidates carries the matches for ambiguous. The separate key is the signal that nothing was
 	// chosen.
-	// When two alphabets both match the glyph, each candidate carries the language it was found in.
+	// When several alphabets match the glyph, each candidate carries the language it was found in.
 	Candidates []Symbol `json:"candidates,omitempty"`
 	// Listing is the directory-or-file listing a found self glyph resolved to: a directory's own
 	// DirAnswer when the self glyph names a directory, and the enclosing directory's DirAnswer
@@ -259,8 +263,11 @@ type ResolveResult struct {
 	// Listings is what a found C# self glyph resolves to: one directory answer per directory holding a file with a symbol in the namespace, in path order.
 	// Each answer lists only those files and has no subdirectories.
 	// It is a pointer so a declared namespace with no such file still encodes as an empty list.
+	// A Python self glyph whose module several files mint answers ambiguous with Listings:
+	// one file answer per minting file, in path order.
 	Listings *[]DirAnswer `json:"listings,omitempty"`
-	// Languages names, in name order, the alphabets that both match a self glyph, set only on an ambiguous answer to it.
+	// Languages names, in name order, the alphabets that match a self glyph.
+	// It is set only on an ambiguous answer naming several of them.
 	Languages []string `json:"languages,omitempty"`
 	// Error carries a pre-resolution rejection of the target string itself — a glyph.Parse rejection
 	// — and never an engine read failure. Status is empty whenever Error is set.
@@ -283,7 +290,8 @@ func (r ResolveResult) Rejected() bool { return r.Status == "" }
 
 // ExpandAnswer is the answer to one glyph passed to Expand: the target type's head plus every
 // member whose owner chain begins with it. Status is found, not_found, ambiguous or multipart.
-// Multipart occurs only for a C# type declared partial in several places, answered with Parts in place of Head.
+// Multipart occurs only when every match is a type, such as a C# type declared partial in several places.
+// It is answered with Parts in place of Head.
 // A match set holding no type is a NotATypeError instead, wherever the several-declaration Go init glyph lands.
 type ExpandAnswer struct {
 	// ID is the parsed glyph's Glyph.String() form, the same wire form Symbol.ID carries.
@@ -299,7 +307,8 @@ type ExpandAnswer struct {
 	// A C# type's head is its declaration through its base list, a strict subset of its span.
 	// Resolve answers the full span.
 	Head *Symbol `json:"head,omitempty"`
-	// Parts is the head of every part of a partial C# type, each with Start and End substituted as Head's are, present only for multipart.
+	// Parts is the head of every part of a multipart type, such as a partial C# type.
+	// Each has Start and End substituted as Head's are, and Parts is present only for multipart.
 	Parts []Symbol `json:"parts,omitempty"`
 	// Members is every symbol whose owner chain begins with the target's owner chain followed by its name.
 	// It is sorted by file and line, present only for found and multipart.

@@ -173,11 +173,10 @@ optimising yet.
 
 ## 6. Languages
 
-**Go and C#.** Python is specified in `docs/glyph.md` so the form is known to hold; its
-extractor is written fresh against the contract when the language is wanted (the V1 ones on
-`v1-final` are reference, not a starting point). Each extractor delivers, per symbol: kind,
-name, owner chain, signature, doc, start/sigend/end, and the unit. Known gaps for whoever picks
-up Python:
+**Go, C# and Python.** Python is specified in `docs/glyph.md`, and its extractor is written
+against that contract (the V1 ones on `v1-final` are reference, not a starting point). Each
+extractor delivers, per symbol: kind, name, owner chain, signature, doc, start/sigend/end, and
+the unit. Known gaps:
 
 | language | gap | needed for |
 |---|---|---|
@@ -225,7 +224,7 @@ paths, and the committed artifacts fully summarise the tree).
 - Positions as input: no `file:line:col` form exists on any surface.
 - Fuzzy matching of any kind. Unknown is `not_found`; several is `ambiguous`.
 - A daemon, an index, or a cache in phase 1.
-- Languages beyond Go and C# until a language is wanted.
+- Languages beyond Go, C# and Python until a language is wanted.
 - Renaming or editing source. Quarry reads.
 - Compact-by-default. Views are options; extraction is complete.
 
