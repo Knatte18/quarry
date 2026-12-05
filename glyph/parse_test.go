@@ -217,8 +217,8 @@ type rejectCase struct {
 // the-split case.
 var parseReject = []rejectCase{
 	{
-		name: "unsupported language: python", lang: Language("python"), input: "internal/logger#run",
-		reason: ReasonUnsupportedLanguage, detail: "python",
+		name: "unsupported language: ruby", lang: Language("ruby"), input: "internal/logger#run",
+		reason: ReasonUnsupportedLanguage, detail: "ruby",
 	},
 	{
 		name: "unsupported language: empty", lang: Language(""), input: "internal/logger#run",
@@ -230,8 +230,8 @@ var parseReject = []rejectCase{
 	},
 	{
 		name: "reject precedence: unsupported language over no separator",
-		lang: Language("python"), input: "no-hash",
-		reason: ReasonUnsupportedLanguage, detail: "python",
+		lang: Language("rust"), input: "no-hash",
+		reason: ReasonUnsupportedLanguage, detail: "rust",
 	},
 	{
 		name: "reject precedence: invalid UTF-8 over no separator",

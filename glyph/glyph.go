@@ -16,6 +16,10 @@ const Go Language = "go"
 // CSharp is the Language of the C# alphabet: units are namespaces, and members carry owner chains, arity suffixes and parameter lists.
 const CSharp Language = "csharp"
 
+// Python is the Language of the Python alphabet: units are dotted modules.
+// Its members are dotted owner chains and never carry a parameter list.
+const Python Language = "python"
+
 // Glyph is the parsed form of a glyph string: a symbol's unit and member, split into their
 // components. A Glyph built by hand rather than by Parse or Self is the builder's responsibility —
 // Self is the one constructor this package exports, there is no Validate method, and String does
@@ -26,11 +30,11 @@ type Glyph struct {
 	// Unit is the unit half of the glyph: the Go package directory, the Python module, or the C#
 	// namespace, per docs/glyph.md §2.
 	Unit string
-	// Owner is the enclosing type chain, outermost first, and is nil for a package-level Go name.
+	// Owner is the enclosing chain, outermost first, and is nil for a package-level or module-level name.
 	Owner []string
 	// Name is the symbol's own name.
 	Name string
-	// Params is nil for Go always, and for a C# member written without a parameter list.
+	// Params is nil for Go and Python always, and for a C# member written without a parameter list.
 	// Its nil-versus-non-nil state, not its length, is what decides whether String prints parentheses.
 	// A non-nil empty slice prints "()".
 	Params []string

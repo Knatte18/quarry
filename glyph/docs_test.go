@@ -11,10 +11,9 @@ import (
 	"testing"
 )
 
-// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5 that Parse can be
-// asked to check today — every Go-alphabet and C#-alphabet row.
-// The §2 Python self-form row is documentation only, since no Python alphabet is implemented.
-// It is carried as a commented-out placeholder inside the table rather than silently omitted.
+// docsAccept is every Go-alphabet and C#-alphabet accept-case example from docs/glyph.md §1, §2, §3 and §5.
+// The Python examples are documentation only until docs/glyph.md describes the Python alphabet as implemented.
+// The §2 Python self-form row is carried as a commented-out placeholder inside the table.
 var docsAccept = []acceptCase{
 	// §1 — the form and the unit: the example table's whole-glyph rows, including the two self-form
 	// rows this task adds.
@@ -72,7 +71,7 @@ var docsAccept = []acceptCase{
 		input: "Loomyard.Engine.Layout#",
 		want:  Glyph{Lang: CSharp, Unit: "Loomyard.Engine.Layout"},
 	},
-	// The Python self form is documentation only: no Python alphabet is implemented.
+	// The Python self form is documentation only until docs/glyph.md describes the Python alphabet as implemented.
 	// {name: "§2 Python self form, module", section: "2", input: "loomyard.engine.layout#",
 	//	want: Glyph{Lang: Python, Unit: "loomyard.engine.layout"}},
 

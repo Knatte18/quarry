@@ -21,7 +21,8 @@ const (
 	ReasonMultipleSeparators Reason = "multiple_separators"
 	// ReasonUnitEmpty fires when the unit half is the empty string.
 	ReasonUnitEmpty Reason = "unit_empty"
-	// ReasonUnitEmptySegment fires when a "/"-separated segment of the unit is empty.
+	// ReasonUnitEmptySegment fires when a separated segment of the unit is empty:
+	// "/"-separated in Go, "."-separated in C# and Python.
 	ReasonUnitEmptySegment Reason = "unit_empty_segment"
 	// ReasonUnitDotSegment fires when a segment of the unit is "." or "..".
 	ReasonUnitDotSegment Reason = "unit_dot_segment"
@@ -49,7 +50,8 @@ const (
 	// ReasonMemberBadRune fires when the member contains a rune the language's alphabet does not
 	// allow.
 	ReasonMemberBadRune Reason = "member_bad_rune"
-	// ReasonUnitNotIdentifier fires when a "."-separated segment of a C# unit is not an identifier.
+	// ReasonUnitNotIdentifier fires when a "."-separated segment of a C# or Python unit is not an identifier.
+	// A Python hard keyword is not an identifier.
 	ReasonUnitNotIdentifier Reason = "unit_not_identifier"
 	// ReasonNeedlessEscape fires when a C# identifier carries a "@" in front of a name that is not a reserved keyword.
 	ReasonNeedlessEscape Reason = "needless_escape"

@@ -256,7 +256,7 @@ func TestParseError_Fields(t *testing.T) {
 	}{
 		{name: "unit reject", lang: Go, input: "internal/../logger#run", wantLang: Go},
 		{name: "member reject", lang: Go, input: "internal/logger#func", wantLang: Go},
-		{name: "unsupported language reject", lang: Language("python"), input: "internal/logger#run", wantLang: Language("python")},
+		{name: "unsupported language reject", lang: Language("rust"), input: "internal/logger#run", wantLang: Language("rust")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

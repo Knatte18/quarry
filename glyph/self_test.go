@@ -74,7 +74,7 @@ var selfUnitReject = []struct {
 	{name: "dot segment", lang: Go, path: ".", reason: ReasonUnitDotSegment},
 	{name: "dot-dot segment", lang: Go, path: "a/../b", reason: ReasonUnitDotSegment},
 	{name: "empty segment", lang: Go, path: "a//b", reason: ReasonUnitEmptySegment},
-	{name: "unsupported language", lang: Language("python"), path: "x", reason: ReasonUnsupportedLanguage},
+	{name: "unsupported language", lang: Language("rust"), path: "x", reason: ReasonUnsupportedLanguage},
 }
 
 // TestSelf_Reject drives selfUnitReject through Self, asserting Reason via errors.As on a

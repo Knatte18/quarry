@@ -12,7 +12,7 @@ import (
 // returns the zero Glyph and a *ParseError describing why. Parse reads no source: it is a
 // syntactic check only.
 func Parse(lang Language, s string) (Glyph, error) {
-	if lang != Go && lang != CSharp {
+	if lang != Go && lang != CSharp && lang != Python {
 		return Glyph{}, &ParseError{Lang: lang, Input: s, Reason: ReasonUnsupportedLanguage, Detail: string(lang)}
 	}
 
@@ -34,8 +34,10 @@ func Parse(lang Language, s string) (Glyph, error) {
 		return parseGo(s, unit, member)
 	case CSharp:
 		return parseCSharp(s, unit, member)
+	case Python:
+		return parsePython(s, unit, member)
 	default:
-		// Unreachable: the check above has already rejected every language but Go and CSharp.
+		// Unreachable: the check above has already rejected every language but Go, CSharp and Python.
 		// This arm exists only to satisfy Go's terminating-statement rule for the switch.
 		return Glyph{}, &ParseError{Lang: lang, Input: s, Reason: ReasonUnsupportedLanguage, Detail: string(lang)}
 	}

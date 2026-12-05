@@ -46,6 +46,18 @@ var unitPathCases = []struct {
 		wantOK:   false,
 	},
 	{
+		name:     "Python member glyph is not a path",
+		glyph:    Glyph{Lang: Python, Unit: "loomyard.engine.layout", Owner: []string{"Beta"}, Name: "handle"},
+		wantPath: "",
+		wantOK:   false,
+	},
+	{
+		name:     "Python self glyph is not a path",
+		glyph:    Glyph{Lang: Python, Unit: "loomyard.engine"},
+		wantPath: "",
+		wantOK:   false,
+	},
+	{
 		name:     "zero Glyph has no known alphabet",
 		glyph:    Glyph{},
 		wantPath: "",
