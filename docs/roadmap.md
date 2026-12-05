@@ -70,7 +70,12 @@ source. Done when the T3-style round trip over a real repository in that languag
 
 C# is implemented, and the round trip over the committed fixture tree passes. Its done stays tied
 to the environment-gated run over a real checkout, `QUARRY_CSHARP_REPO`, reaching 100 %; that run
-is the operator's step before the version tag. Python is next.
+is the operator's step before the version tag.
+
+Python is implemented for every verb.
+The step before the v0.5.0 tag is the round trip over a real checkout:
+`QUARRY_PYTHON_REPO=<checkout> go test ./internal/engine -run TestRoundTrip_PythonCheckout`, over psf/requests at `f361ead047be5cb873174218582f7d8b9fcd9f49`.
+Tag v0.5.0 on main when it passes; when it fails, no tag is cut.
 
 ## Small and independent, any time
 

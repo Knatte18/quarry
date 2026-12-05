@@ -5,6 +5,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Knatte18/quarry/glyph"
@@ -128,17 +129,15 @@ func TestDelta_Dispositions(t *testing.T) {
 	})
 
 	t.Run("UnsupportedExtension", func(t *testing.T) {
-		for _, path := range []string{"a.txt", "a.py"} {
-			ans := mustDelta(t, []DeltaEntry{{
-				Path: path, After: []byte("def f():\n    pass\n"),
-			}})
-			f := ans.Files[0]
-			if f.Disposition != DispositionUnsupported || f.Error != "" {
-				t.Errorf("Files[0] = %+v; want unsupported with no error", f)
-			}
-			if len(ans.Created) != 0 {
-				t.Errorf("Created = %v; want none for %s", ans.Created, path)
-			}
+		ans := mustDelta(t, []DeltaEntry{{
+			Path: "a.txt", After: []byte("def f():\n    pass\n"),
+		}})
+		f := ans.Files[0]
+		if f.Disposition != DispositionUnsupported || f.Error != "" {
+			t.Errorf("Files[0] = %+v; want unsupported with no error", f)
+		}
+		if len(ans.Created) != 0 {
+			t.Errorf("Created = %v; want none", ans.Created)
 		}
 	})
 
@@ -495,6 +494,39 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 		}})
 		if !containsID(ans.Created, "N#C.M()") {
 			t.Errorf("Created = %+v; want N#C.M() whatever AfterUnit the entry supplies", ans.Created)
+		}
+	})
+
+	t.Run("Python_SuppliedUnit", func(t *testing.T) {
+		const stub = "from typing import overload\n\n@overload\ndef f(x: int) -> int: ...\n"
+		tests := []struct {
+			name      string
+			unit      string
+			src       string
+			wantIDs   []string
+			wantLossy bool
+		}{
+			{"SpelledUnitMintsSymbols", "app.mod", "class C:\n    def m(self):\n        return 1\n", []string{"app.mod#C", "app.mod#C.m"}, false},
+			{"EmptyUnitContributesNothing", "", "def f():\n    return 1\n", nil, true},
+			{"UnspellableUnitContributesNothing", "app/mod", "def f():\n    return 1\n", nil, true},
+			{"StubOnlyNameLeavesSideLossy", "app.mod", stub, nil, true},
+			{"StubWithImplementationKeepsSideWhole", "app.mod", stub + "\ndef f(x):\n    return x\n", []string{"app.mod#f"}, false},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				ans := mustDelta(t, []DeltaEntry{{Path: "app/mod.py", After: []byte(tt.src), AfterUnit: tt.unit}})
+				f := ans.Files[0]
+				if f.Disposition != DispositionAdded || f.LossyAfter != tt.wantLossy {
+					t.Errorf("Files[0] = %+v; want added with LossyAfter %v", f, tt.wantLossy)
+				}
+				var ids []string
+				for _, sym := range ans.Created {
+					ids = append(ids, sym.ID)
+				}
+				if !slices.Equal(ids, tt.wantIDs) {
+					t.Errorf("Created ids = %v; want %v", ids, tt.wantIDs)
+				}
+			})
 		}
 	})
 

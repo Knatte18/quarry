@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -87,6 +88,72 @@ func TestEncloseFrom_AnswersFromTheRevision(t *testing.T) {
 	}
 	// The revision lists no py/__init__.py, so py is the source root there though the working tree makes it a package.
 	assertFound(t, got[3], "sub.c#f")
+}
+
+// enclosePythonModule is a Python module with a decorated method holding a nested def;
+// the comments mark the lines the tests locate.
+var enclosePythonModule = strings.Join([]string{
+	"import functools",       // 1
+	"",                       // 2
+	"",                       // 3
+	"class Widget:",          // 4
+	"    @functools.cache",   // 5
+	"    def draw(self):",    // 6
+	"        def inner():",   // 7
+	"            return 1",   // 8
+	"        return inner()", // 9
+	"",                       // 10
+	"",                       // 11
+	"VALUE = 1",              // 12
+	"",
+}, "\n")
+
+// TestEnclose_PythonInWorkingTreeAndRevision answers Python lines on the working tree and at a revision.
+// The working tree holds pkg/__init__.py and the revision does not, so the module's unit differs between the two columns.
+func TestEnclose_PythonInWorkingTreeAndRevision(t *testing.T) {
+	r := openScratchRepo(t, "enclose-python", map[string]string{
+		"pkg/__init__.py": "",
+		"pkg/mod.py":      enclosePythonModule,
+	})
+	rev := fakeRevision{files: map[string]string{"pkg/mod.py": enclosePythonModule}}
+	tests := []struct {
+		name         string
+		start, end   int
+		wantWorktree []string
+		wantRevision []string
+		wantUnit     string
+	}{
+		{"NestedDefLine", 8, 8, []string{"pkg.mod#Widget.draw.inner"}, []string{"mod#Widget.draw.inner"}, ""},
+		{"DecoratorLine", 5, 5, []string{"pkg.mod#Widget.draw"}, []string{"mod#Widget.draw"}, ""},
+		{"MethodLineAfterNestedDef", 9, 9, []string{"pkg.mod#Widget.draw"}, []string{"mod#Widget.draw"}, ""},
+		{"ModuleLevelStatement", 12, 12, nil, nil, "pkg/mod.py#"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := loc("pkg/mod.py", tt.start, tt.end)
+			atRev, err := r.EncloseFrom(rev, []Location{l})
+			if err != nil {
+				t.Fatalf("EncloseFrom: %v", err)
+			}
+			columns := []struct {
+				source string
+				got    EncloseResult
+				want   []string
+			}{
+				{"working tree", encloseOne(t, r, l), tt.wantWorktree},
+				{"revision", atRev[0], tt.wantRevision},
+			}
+			for _, column := range columns {
+				if tt.wantUnit != "" {
+					if column.got.Status != StatusNotFound || column.got.Unit != tt.wantUnit || len(column.got.Symbols) != 0 {
+						t.Errorf("%s: result = %+v; want not_found with unit %q", column.source, column.got, tt.wantUnit)
+					}
+					continue
+				}
+				assertFound(t, column.got, column.want...)
+			}
+		})
+	}
 }
 
 func TestEncloseFrom_Rejections(t *testing.T) {

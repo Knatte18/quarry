@@ -61,8 +61,13 @@ type symbolKey struct {
 // The parse still runs and its partial flag is still reported:
 // spellability governs whether a symbol is listed, not whether the file's own parse succeeded.
 //
+// A Python file follows the same rule with the Python alphabet.
+// An empty unit, or one glyph.Parse cannot spell as a Python unit, contributes no occurrences.
+// Such a side is also lossy, since a Python file with no unit has every id dropped.
+//
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
-// A declaration whose id the strategy dropped as unspellable leaves the side lossy, since the symbol table is then known to be incomplete.
+// A declaration the strategy dropped leaves the side lossy, since the symbol table is then known to be incomplete.
+// That is a C# id it cannot spell, or a Python name with overload stubs and no implementation.
 func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byte, sideLabel string) (occs []occurrence, lossy bool, failMsg string) {
 	if src == nil {
 		return nil, false, ""
@@ -71,10 +76,17 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 		return nil, false, fmt.Sprintf("%s: %s side is not valid UTF-8", path, sideLabel)
 	}
 
-	spellable := lang != "go" || r.unitSpellable(unit)
+	spellable := true
+	switch lang {
+	case string(glyph.Go):
+		spellable = r.unitSpellable(unit)
+	case string(glyph.Python):
+		spellable = pythonUnitSpellable(unit)
+	}
 	err := treesitter.WithTree(lang, src, func(root *ts.Node, partial bool) error {
 		lossy = partial
 		if !spellable {
+			lossy = lossy || lang == string(glyph.Python)
 			return nil
 		}
 		symbols, dropped := strategy.Symbols(unit, root, src)
@@ -97,6 +109,15 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 	return occs, lossy, ""
 }
 
+// pythonUnitSpellable reports whether unit is a non-empty unit the Python alphabet spells.
+func pythonUnitSpellable(unit string) bool {
+	if unit == "" {
+		return false
+	}
+	_, err := glyph.Parse(glyph.Python, unit+"#")
+	return err == nil
+}
+
 // deltaEntryFiles answers one DeltaEntry's own DeltaFile and the occurrences it contributes to
 // each side's symbol table.
 //
@@ -106,7 +127,7 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 // Both sides nil is a caller error in the entry, not a state to classify: DispositionError with a
 // message naming the path.
 //
-// An extension resolving to no registered Strategy, or to Python, gives DispositionUnsupported: no occurrences,
+// An extension resolving to no registered Strategy gives DispositionUnsupported: no occurrences,
 // and this is not an error.
 //
 // Otherwise the sides that exist are extracted. A nil before with a non-nil after is
@@ -130,8 +151,7 @@ func (r *Repo) deltaEntryFiles(entry DeltaEntry) (DeltaFile, []occurrence, []occ
 	if hasLang {
 		strategy, hasStrategy = StrategyFor(lang)
 	}
-	// A Python entry has no unit source on either delta side yet, so every id it mints would be dropped.
-	if !hasLang || !hasStrategy || lang == string(glyph.Python) {
+	if !hasLang || !hasStrategy {
 		return DeltaFile{Path: entry.Path, Disposition: DispositionUnsupported}, nil, nil
 	}
 
@@ -390,7 +410,7 @@ func renameStructural13(d, c sideSymbol) bool {
 }
 
 // exactRenameName returns the name the exact tier substitutes for sym when comparing token streams, and whether sym can be an exact-tier rename endpoint at all.
-// A Go name is its own substitution name.
+// A Go or Python name is its own substitution name.
 // A C# name loses its arity suffix, so Draw<> substitutes as Draw, the identifier the grammar's tokens carry.
 // A C# operator, conversion operator, indexer, finalizer or static constructor is not named by any identifier token, so it reports false.
 func exactRenameName(sym Symbol) (name string, ok bool) {

@@ -10,6 +10,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -21,12 +22,13 @@ import (
 // Declaration is one input to Name: the language the declaration is written in, a unit it will belong to, and the declaration head
 // itself, verbatim.
 type Declaration struct {
-	// Lang is the language the declaration is written in, glyph.Go or glyph.CSharp.
+	// Lang is the language the declaration is written in, glyph.Go, glyph.CSharp or glyph.Python.
 	// The zero value is rejected rather than defaulted.
 	Lang glyph.Language
 	// Unit is the glyph unit the declaration will belong to.
 	Unit string
-	// Owner is the dotted owner chain of a C# member in glyph spelling, such as "Outer.Box<>".
+	// Owner is the dotted owner chain in glyph spelling:
+	// of a C# member, such as "Outer.Box<>", or of a Python def or class, such as "Outer.Inner".
 	// A Go declaration carries no owner: a Go method states its receiver in the head.
 	Owner string
 	// Decl is the declaration head, verbatim.
@@ -69,7 +71,7 @@ const (
 	NameReasonInternal = "internal"
 	// NameReasonOwnerNotAllowed marks a Go declaration that carries an owner.
 	NameReasonOwnerNotAllowed = "owner_not_allowed"
-	// NameReasonInvalidContainer marks a C# declaration whose unit or owner is not a valid container.
+	// NameReasonInvalidContainer marks a C# or Python declaration whose unit or owner is not a valid container.
 	// It also marks a head that mints an id outside the requested one.
 	NameReasonInvalidContainer = "invalid_container"
 )
@@ -160,9 +162,9 @@ func nameExtract(strategy Strategy, lang, unit string, src []byte) (syms []Symbo
 func nameLanguageFailure(d Declaration) NameResult {
 	reason := string(glyph.ReasonUnsupportedLanguage)
 	if d.Lang == "" {
-		return nameFailure(d, reason, `language is unset; set Lang to "go" or "csharp"`)
+		return nameFailure(d, reason, `language is unset; set Lang to "go", "csharp" or "python"`)
 	}
-	return nameFailure(d, reason, fmt.Sprintf(`language %q is not supported; set Lang to "go" or "csharp"`, string(d.Lang)))
+	return nameFailure(d, reason, fmt.Sprintf(`language %q is not supported; set Lang to "go", "csharp" or "python"`, string(d.Lang)))
 }
 
 // nameOne predicts the id and kind for one Declaration.
@@ -170,11 +172,15 @@ func nameLanguageFailure(d Declaration) NameResult {
 // gate the language and owner, look up the Go strategy, build the synthetic source, extract, and retry once on a partial parse.
 // It then counts the resulting symbols and validates the single symbol's id by round-tripping it through glyph.Parse.
 // The gate runs before any source is synthesised.
-// A language other than glyph.Go, the zero value included, is never defaulted.
+// A C# or Python declaration goes to its own maker.
+// Any other language but glyph.Go, the zero value included, is never defaulted.
 // A Go declaration with an owner is rejected, since a Go method carries its receiver in the head.
 func nameOne(d Declaration) NameResult {
-	if d.Lang == glyph.CSharp {
+	switch d.Lang {
+	case glyph.CSharp:
 		return nameCSharp(d)
+	case glyph.Python:
+		return namePython(d)
 	}
 	if d.Lang != glyph.Go {
 		return nameLanguageFailure(d)
@@ -317,6 +323,166 @@ func nameCSharp(d Declaration) NameResult {
 		return nameFailure(d, NameReasonInternal, "internal error: "+internalErr.Error())
 	}
 	return NameResult{Unit: d.Unit, Target: d.Decl, ID: sym.ID, Kind: sym.Kind}
+}
+
+// namePython predicts the id and kind for one Python Declaration.
+// It validates the unit and owner chain and wraps the head in one class shell per owner component, with a "..." body.
+// It then extracts with the Python strategy and answers the outermost declaration the head holds.
+// Every owner is shelled as a class,
+// so a def whose owner chain ends in a def is predicted a method where extraction says function.
+// The predicted id is exact either way.
+// A head whose only declaration is an overload stub declares no symbol.
+// The minted owner chain must equal the requested one, so a head cannot mint outside its shells.
+func namePython(d Declaration) NameResult {
+	owner, err := namePythonContainer(d)
+	if err != nil {
+		return nameFailure(d, NameReasonInvalidContainer, err.Error())
+	}
+
+	strategy, ok := StrategyFor(string(glyph.Python))
+	if !ok {
+		err := fmt.Errorf("engine: no Strategy registered for language %q", glyph.Python)
+		return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
+	}
+
+	src, headStart := pythonShellSource(owner, d.Decl)
+	syms, dropped, partial, err := nameExtract(strategy, string(glyph.Python), d.Unit, src)
+	if err != nil {
+		return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
+	}
+	if partial {
+		return nameFailure(d, NameReasonParse, "declaration does not parse")
+	}
+
+	for _, drop := range dropped {
+		if drop.DeclStart < headStart || errors.Is(drop.Err, errPythonStubOnly) {
+			continue
+		}
+		reason := ""
+		var parseErr *glyph.ParseError
+		if errors.As(drop.Err, &parseErr) {
+			reason = string(parseErr.Reason)
+		}
+		return nameFailure(d, reason, drop.Err.Error())
+	}
+
+	var kept []Symbol
+	for _, sym := range syms {
+		if sym.DeclStart >= headStart {
+			kept = append(kept, sym)
+		}
+	}
+	if len(kept) == 0 {
+		return nameFailure(d, NameReasonNoDeclaration, "declaration declares no symbol")
+	}
+	sym, ok := outermostSymbol(kept)
+	if !ok {
+		return nameFailure(d, NameReasonSeveralDeclarations,
+			fmt.Sprintf("declaration declares %d symbols; exactly one is required", len(kept)))
+	}
+	if sym.Glyph.Unit != d.Unit || !slices.Equal(sym.Glyph.Owner, owner) {
+		return nameFailure(d, NameReasonInvalidContainer, fmt.Sprintf("declaration mints %s outside the requested container %s#%s",
+			sym.ID, d.Unit, strings.Join(owner, ".")))
+	}
+
+	parsed, err := glyph.Parse(glyph.Python, sym.ID)
+	if err != nil {
+		reason := ""
+		var parseErr *glyph.ParseError
+		if errors.As(err, &parseErr) {
+			reason = string(parseErr.Reason)
+		}
+		return nameFailure(d, reason, err.Error())
+	}
+	if roundTripped := parsed.String(); roundTripped != sym.ID {
+		internalErr := fmt.Errorf("engine: id round trip mismatch: %q parsed and printed back as %q", sym.ID, roundTripped)
+		return nameFailure(d, NameReasonInternal, "internal error: "+internalErr.Error())
+	}
+	return NameResult{Unit: d.Unit, Target: d.Decl, ID: sym.ID, Kind: sym.Kind}
+}
+
+// namePythonContainer validates d's unit as a Python unit and returns the owner chain's components.
+// Each component must be a Python identifier that is not a hard keyword.
+// That keeps parentheses and spaces out of the shells' names.
+func namePythonContainer(d Declaration) ([]string, error) {
+	if _, err := glyph.Parse(glyph.Python, d.Unit+"#"); err != nil {
+		return nil, fmt.Errorf("unit %q is not a Python unit: %w", d.Unit, err)
+	}
+	if d.Owner == "" {
+		return nil, nil
+	}
+	components := strings.Split(d.Owner, ".")
+	for _, component := range components {
+		parsed, err := glyph.Parse(glyph.Python, "q#"+component)
+		if component == "" || err != nil || len(parsed.Owner) != 0 || parsed.Name != component {
+			return nil, fmt.Errorf("owner component %q is not a Python identifier", component)
+		}
+	}
+	return components, nil
+}
+
+// pythonShellSource builds the source the maker parses a Python head inside:
+// one class shell per owner component, outermost first, each four spaces deeper than the one holding it.
+// Every line of the head is indented to the innermost shell's body level.
+// A colon is appended to the code of the head's last line when it lacks one, ahead of any trailing comment.
+// An indented "..." body follows.
+// It returns the byte offset in src at which the head's first line starts.
+func pythonShellSource(owner []string, head string) (src []byte, headStart int) {
+	const level = "    "
+	var b strings.Builder
+	for depth, component := range owner {
+		b.WriteString(strings.Repeat(level, depth) + "class " + component + ":\n")
+	}
+	indent := strings.Repeat(level, len(owner))
+	headStart = b.Len()
+	head = strings.TrimRight(head, " \t\r\n")
+	lastLineStart := strings.LastIndex(head, "\n") + 1
+	code := strings.TrimRight(head[lastLineStart:pythonTrailingCommentStart(head)], " \t")
+	if code != "" && !strings.HasSuffix(code, ":") {
+		head = head[:lastLineStart] + code + ":" + head[lastLineStart+len(code):]
+	}
+	for _, line := range strings.Split(head, "\n") {
+		b.WriteString(indent + line + "\n")
+	}
+	b.WriteString(indent + level + "...\n")
+	return []byte(b.String()), headStart
+}
+
+// pythonTrailingCommentStart returns the byte offset in head at which a "#" comment on head's last line starts.
+// It returns len(head) when the last line has none.
+// A "#" inside a string literal, single-line or triple-quoted, does not start a comment.
+func pythonTrailingCommentStart(head string) int {
+	quote := ""
+	for i := 0; i < len(head); {
+		c := head[i]
+		switch {
+		case quote != "" && c == '\\':
+			i += 2
+		case quote != "" && strings.HasPrefix(head[i:], quote):
+			i += len(quote)
+			quote = ""
+		case quote != "" && c == '\n' && len(quote) == 1:
+			quote = ""
+			i++
+		case quote != "":
+			i++
+		case c == '\'' || c == '"':
+			quote = string(c)
+			if strings.HasPrefix(head[i:], strings.Repeat(quote, 3)) {
+				quote = strings.Repeat(quote, 3)
+			}
+			i += len(quote)
+		case c == '#':
+			newline := strings.IndexByte(head[i:], '\n')
+			if newline < 0 {
+				return i
+			}
+			i += newline
+		default:
+			i++
+		}
+	}
+	return len(head)
 }
 
 // nameOwnerHint appends to message that a C# member head needs an owner, when d carries none.

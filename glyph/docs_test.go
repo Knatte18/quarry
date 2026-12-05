@@ -11,9 +11,7 @@ import (
 	"testing"
 )
 
-// docsAccept is every Go-alphabet and C#-alphabet accept-case example from docs/glyph.md §1, §2, §3 and §5.
-// The Python examples are documentation only until docs/glyph.md describes the Python alphabet as implemented.
-// The §2 Python self-form row is carried as a commented-out placeholder inside the table.
+// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5, in the Go, C# and Python alphabets.
 var docsAccept = []acceptCase{
 	// §1 — the form and the unit: the example table's whole-glyph rows, including the two self-form
 	// rows this task adds.
@@ -71,9 +69,43 @@ var docsAccept = []acceptCase{
 		input: "Loomyard.Engine.Layout#",
 		want:  Glyph{Lang: CSharp, Unit: "Loomyard.Engine.Layout"},
 	},
-	// The Python self form is documentation only until docs/glyph.md describes the Python alphabet as implemented.
-	// {name: "§2 Python self form, module", section: "2", input: "loomyard.engine.layout#",
-	//	want: Glyph{Lang: Python, Unit: "loomyard.engine.layout"}},
+	{
+		name: "§2 Python self form, module", section: "2",
+		input: "loomyard.engine.layout#",
+		want:  Glyph{Lang: Python, Unit: "loomyard.engine.layout"},
+	},
+
+	// §1 and §3 — the Python example rows: a nested-class method, nested defs and a soft keyword.
+	{
+		name: "§1 Python method on a nested class", section: "1",
+		input: "loomyard.engine.layout#Beta.Inner.handle",
+		want:  Glyph{Lang: Python, Unit: "loomyard.engine.layout", Owner: []string{"Beta", "Inner"}, Name: "handle"},
+	},
+	{
+		name: "§3 Python def nested in a def", section: "3",
+		input: "loomyard.engine.layout#run.helper",
+		want:  Glyph{Lang: Python, Unit: "loomyard.engine.layout", Owner: []string{"run"}, Name: "helper"},
+	},
+	{
+		name: "§3 Python def nested in a method", section: "3",
+		input: "loomyard.engine.layout#Widget.draw.inner",
+		want:  Glyph{Lang: Python, Unit: "loomyard.engine.layout", Owner: []string{"Widget", "draw"}, Name: "inner"},
+	},
+	{
+		name: "§3 Python soft keywords are identifiers", section: "3",
+		input: "app.shapes#match.case",
+		want:  Glyph{Lang: Python, Unit: "app.shapes", Owner: []string{"match"}, Name: "case"},
+	},
+	{
+		name: "§5 Python self form, package", section: "5",
+		input: "a.b#",
+		want:  Glyph{Lang: Python, Unit: "a.b"},
+	},
+	{
+		name: "§5 a target only the Python alphabet parses", section: "5",
+		input: "a#A.B.int",
+		want:  Glyph{Lang: Python, Unit: "a", Owner: []string{"A", "B"}, Name: "int"},
+	},
 
 	// §1 — the C# example rows.
 	{
@@ -340,6 +372,16 @@ var docsReject = []rejectCase{
 		name: "§2 a C# unit segment with a needless escape", section: "2",
 		lang: CSharp, input: "@Foo#",
 		reason: ReasonNeedlessEscape, detail: "Foo",
+	},
+	{
+		name: "§3 a Python hard keyword as a member component", section: "3",
+		lang: Python, input: "loomyard.engine.layout#Widget.class",
+		reason: ReasonMemberKeyword, detail: "class",
+	},
+	{
+		name: "§3 a Python hard keyword as a unit segment", section: "3",
+		lang: Python, input: "app.def#",
+		reason: ReasonUnitNotIdentifier, detail: "def",
 	},
 }
 

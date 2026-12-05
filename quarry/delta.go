@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Knatte18/quarry/internal/engine"
@@ -38,8 +39,9 @@ type GitDeltaAnswer struct {
 // Delta compares two versions of a batch of files, exactly as the engine's own Delta does: it
 // returns the engine's own answer and the engine's own error unchanged — no filtering, no
 // re-shaping, no defaulting, exactly as the existing three query methods on this facade do.
-// An entry's BeforeUnit and AfterUnit are read for .go paths only;
+// An entry's BeforeUnit and AfterUnit are read for .go and .py paths only;
 // a .cs entry's symbols carry the namespaces their declarations sit in.
+// A .py entry whose unit is empty or not a Python unit contributes no symbols from that side, which is then lossy.
 func (r *Repo) Delta(entries []DeltaEntry) (DeltaAnswer, error) {
 	return r.engine.Delta(entries)
 }
@@ -55,6 +57,13 @@ func (r *Repo) Delta(entries []DeltaEntry) (DeltaAnswer, error) {
 //
 // DeltaGit opens the git layer against r.root, which is what performs the top-level verification
 // (see gitsrc.Open's own doc comment), then verifies each supplied revision before any diff runs.
+// A .py entry's unit on each side is its dotted module path, counting the __init__.py files that side lists:
+// the revision's tree at a revision, and git's tracked and untracked-but-not-ignored files on the working-tree side.
+// Only changed files are reported.
+// An added or removed __init__.py therefore reports no change for the untouched modules below it.
+// Their units change all the same.
+// A changed .py file whose unit changes between the sides reports its symbols deleted and created, never renamed.
+//
 // Every error from the git layer is returned unchanged, so the facade's own aliased sentinels
 // (ErrNotARepository, ErrRootNotTopLevel, ErrUnknownRevision) and typed errors (RootNotTopLevelError,
 // UnknownRevisionError) survive the call untouched.
@@ -95,6 +104,9 @@ func (r *Repo) DeltaGit(from, to, target string) (GitDeltaAnswer, error) {
 	}
 
 	if err := r.fillDeltaUnits(gr, from, to, entries); err != nil {
+		return GitDeltaAnswer{}, err
+	}
+	if err := fillPythonDeltaUnits(gr, from, to, entries); err != nil {
 		return GitDeltaAnswer{}, err
 	}
 
@@ -259,6 +271,69 @@ func (r *Repo) fillDeltaUnits(gr *gitsrc.Repo, from, to string, entries []DeltaE
 		entries[i].AfterUnit = afterUnitOf[dir](base)
 	}
 	return nil
+}
+
+// pythonPackageInit is the base name of the file that makes a directory a Python package.
+const pythonPackageInit = "__init__.py"
+
+// fillPythonDeltaUnits fills every .py entry's BeforeUnit and AfterUnit in place with engine.PythonUnit.
+// A directory's __init__.py counts on a side when that side lists a file of that base name among its immediate children.
+// The listing is gitsrc.DirFilesAtRevision at a revision.
+// It is gitsrc.DirFilesInWorkingTree when to is "" and the after side is the working tree.
+// Each side lists a directory at most once per call.
+// A path that spells no unit gets the unit "".
+func fillPythonDeltaUnits(gr *gitsrc.Repo, from, to string, entries []DeltaEntry) error {
+	before := newInitLister(func(dir string) ([]string, error) {
+		return gr.DirFilesAtRevision(from, dir, []string{".py"})
+	})
+	after := newInitLister(func(dir string) ([]string, error) {
+		if to == "" {
+			return gr.DirFilesInWorkingTree(dir, []string{".py"})
+		}
+		return gr.DirFilesAtRevision(to, dir, []string{".py"})
+	})
+	for i := range entries {
+		if lang, _ := engine.LanguageForExtension(path.Ext(entries[i].Path)); lang != "python" {
+			continue
+		}
+		entries[i].BeforeUnit, _ = engine.PythonUnit(entries[i].Path, before.hasInit)
+		entries[i].AfterUnit, _ = engine.PythonUnit(entries[i].Path, after.hasInit)
+	}
+	if before.err != nil {
+		return before.err
+	}
+	return after.err
+}
+
+// initLister answers whether a directory holds an __init__.py on one side of a delta, from that side's directory listing.
+// The first listing failure is kept in err, and every later question answers false without listing.
+type initLister struct {
+	list  func(dir string) ([]string, error)
+	known map[string]bool
+	err   error
+}
+
+// newInitLister builds an initLister over list, which returns a directory's immediate .py children on one side.
+func newInitLister(list func(dir string) ([]string, error)) *initLister {
+	return &initLister{list: list, known: make(map[string]bool)}
+}
+
+// hasInit reports whether dir's listing holds a file whose base name is exactly __init__.py.
+func (l *initLister) hasInit(dir string) bool {
+	if counts, ok := l.known[dir]; ok {
+		return counts
+	}
+	if l.err != nil {
+		return false
+	}
+	files, err := l.list(dir)
+	if err != nil {
+		l.err = err
+		return false
+	}
+	counts := slices.ContainsFunc(files, func(f string) bool { return path.Base(f) == pythonPackageInit })
+	l.known[dir] = counts
+	return counts
 }
 
 // revisionClauseMap builds dir's base-name-to-clause map at rev, by enumerating dir's immediate Go

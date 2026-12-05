@@ -308,13 +308,13 @@ func TestName_LanguageAndOwner(t *testing.T) {
 			"ZeroLang",
 			Declaration{Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language is unset; set Lang to "go" or "csharp"`,
+			`language is unset; set Lang to "go", "csharp" or "python"`,
 		},
 		{
 			"UnknownLang",
-			Declaration{Lang: glyph.Language("python"), Unit: nameUnit, Decl: "func F() {}"},
+			Declaration{Lang: glyph.Language("ruby"), Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language "python" is not supported; set Lang to "go" or "csharp"`,
+			`language "ruby" is not supported; set Lang to "go", "csharp" or "python"`,
 		},
 		{
 			"GoWithOwner",
@@ -386,6 +386,55 @@ func TestName_CSharp(t *testing.T) {
 			}
 			if tt.wantHint && !strings.Contains(got.Error, ownerHint) {
 				t.Errorf("Name(%+v).Error = %q; want it to name %s", tt, got.Error, ownerHint)
+			}
+			if tt.wantReason == "" && got.Error != "" {
+				t.Errorf("Name(%+v).Error = %q; want no error", tt, got.Error)
+			}
+		})
+	}
+}
+
+// TestName_Python covers the Python maker path.
+// It pins ids and kinds predicted inside class shells and the container gate.
+// It also pins the overload stub head and the parse and count failures.
+func TestName_Python(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		unit       string
+		owner      string
+		decl       string
+		wantID     string
+		wantKind   Kind
+		wantReason string
+	}{
+		{"ModuleFunction", "app.shapes", "", "def area(w, h)", "app.shapes#area", KindFunction, ""},
+		{"AsyncFunctionWithColon", "app.shapes", "", "async def load(path: str) -> bytes:", "app.shapes#load", KindFunction, ""},
+		{"MethodUnderOneOwner", "app.shapes", "Widget", "def draw(self)", "app.shapes#Widget.draw", KindMethod, ""},
+		{"ClassUnderTwoOwners", "app.shapes", "Outer.Inner", "class Leaf(Base)", "app.shapes#Outer.Inner.Leaf", KindType, ""},
+		{"DecoratedMethod", "app.shapes", "Widget", "@property\ndef size(self)", "app.shapes#Widget.size", KindMethod, ""},
+		{"MultiLineHead", "app.shapes", "Widget", "def resize(\n    self,\n    width,\n)", "app.shapes#Widget.resize", KindMethod, ""},
+		{"DefUnderDefPredictedMethod", "app.shapes", "run", "def helper()", "app.shapes#run.helper", KindMethod, ""},
+		{"TrailingComment", "app.shapes", "", "def area(w, h)  # note", "app.shapes#area", KindFunction, ""},
+		{"TrailingCommentAfterColon", "app.shapes", "", "def area(w, h):  # note", "app.shapes#area", KindFunction, ""},
+		{"HashInsideStringDefault", "app.shapes", "", "def area(w, h='#')", "app.shapes#area", KindFunction, ""},
+		{"HashLineInsideTripleQuotedDefault", "app.shapes", "", "def area(w, h=\"\"\"a\n#b\"\"\")", "app.shapes#area", KindFunction, ""},
+		{"OwnerNotIdentifier", "app.shapes", "A(B)", "def draw(self)", "", "", NameReasonInvalidContainer},
+		{"OwnerKeyword", "app.shapes", "class", "def draw(self)", "", "", NameReasonInvalidContainer},
+		{"OwnerEmptyComponent", "app.shapes", "Outer..Inner", "def draw(self)", "", "", NameReasonInvalidContainer},
+		{"UnitNotPython", "app/shapes", "", "def area(w, h)", "", "", NameReasonInvalidContainer},
+		{"OverloadHead", "app.shapes", "", "@overload\ndef area(w: int) -> int", "", "", NameReasonNoDeclaration},
+		{"DottedOverloadHeadInOwner", "app.shapes", "Widget", "@typing.overload\ndef draw(self, x: int)", "", "", NameReasonNoDeclaration},
+		{"AssignmentOnly", "app.shapes", "", "VALUE = 1", "", "", NameReasonParse},
+		{"Unparseable", "app.shapes", "", "def area(", "", "", NameReasonParse},
+		{"TwoDeclarations", "app.shapes", "", "def a(): ...\ndef b()", "", "", NameReasonSeveralDeclarations},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := Name([]Declaration{{Lang: glyph.Python, Unit: tt.unit, Owner: tt.owner, Decl: tt.decl}})[0]
+			if got.ID != tt.wantID || got.Kind != tt.wantKind || got.Reason != tt.wantReason {
+				t.Errorf("Name(%+v) = %+v; want id %q, kind %q, reason %q", tt, got, tt.wantID, tt.wantKind, tt.wantReason)
 			}
 			if tt.wantReason == "" && got.Error != "" {
 				t.Errorf("Name(%+v).Error = %q; want no error", tt, got.Error)

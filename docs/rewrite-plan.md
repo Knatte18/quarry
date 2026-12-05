@@ -13,7 +13,7 @@ this file's git history.
 One identifier — the glyph, `unit#member` — and five queries over one tree-sitter parse:
 `toc` (what is here), `resolve` (where is this, right now), `expand` (what does this type
 consist of), `delta` (what changed between two versions), `name` (what will this declaration
-become). Go and C#. No daemon, no index, no cache: every answer reads the source as it is at that
+become). Go, C# and Python. No daemon, no index, no cache: every answer reads the source as it is at that
 moment. Quarry reads; it never edits.
 
 Surfaces, in order of importance: the `glyph` package (importable without the engine, Loomyard's
@@ -173,15 +173,10 @@ optimising yet.
 
 ## 6. Languages
 
-**Go, C# and Python.** Python is specified in `docs/glyph.md`, and its extractor is written
+**Go, C# and Python are implemented**, each specified in `docs/glyph.md` and extracted by an extractor written
 against that contract (the V1 ones on `v1-final` are reference, not a starting point). Each
 extractor delivers, per symbol: kind, name, owner chain, signature, doc, start/sigend/end, and
-the unit. Known gaps:
-
-| language | gap | needed for |
-|---|---|---|
-| Python | nested classes dropped; class-level attributes not symbols | glyph uniqueness, `expand` |
-| all (V1) | package doc not extracted | `doc` on the directory answer |
+the unit.
 
 ## 7. How Loomyard uses it
 
@@ -224,7 +219,7 @@ paths, and the committed artifacts fully summarise the tree).
 - Positions as input: no `file:line:col` form exists on any surface.
 - Fuzzy matching of any kind. Unknown is `not_found`; several is `ambiguous`.
 - A daemon, an index, or a cache in phase 1.
-- Languages beyond Go, C# and Python until a language is wanted.
+- Languages beyond the implemented Go, C# and Python until a language is wanted.
 - Renaming or editing source. Quarry reads.
 - Compact-by-default. Views are options; extraction is complete.
 

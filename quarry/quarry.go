@@ -176,8 +176,7 @@ const (
 	DispositionRemoved = engine.DispositionRemoved
 	// DispositionChanged marks a file present on both sides and extracted on each.
 	DispositionChanged = engine.DispositionChanged
-	// DispositionUnsupported marks a file of a language delta does not compare:
-	// one whose extension resolves to no registered strategy, or a Python file.
+	// DispositionUnsupported marks a file whose extension resolves to no registered strategy.
 	DispositionUnsupported = engine.DispositionUnsupported
 	// DispositionError marks an entry that was refused before extraction, or that failed extraction.
 	DispositionError = engine.DispositionError

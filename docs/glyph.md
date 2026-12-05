@@ -8,7 +8,8 @@ stone, which is where quarry's names come from.
 This document is the contract. `docs/rewrite-plan.md` says how quarry implements it; Loomyard's plan
 format adopts it for card targets. Anything not stated here is not part of the contract.
 
-Go and C# are implemented. Python is implemented for `toc`, `resolve` and `expand`; `name` does not yet accept it.
+Go, C# and Python are implemented, for every verb.
+Python reads `.py` files only; `.pyi` stubs are not read.
 
 ## 1. One form, three alphabets
 
@@ -67,10 +68,22 @@ Unit corner cases:
   and is a second unit. Its unit name is the directory path with `_test` appended,
   `internal/logger_test`, the pseudo-path `go doc` and gopls already use. `_test.go` files in the
   package itself belong to the package's own unit.
-- **Python, the source root.** The nearest ancestor directory that is not itself a package (has no
-  `__init__.py`); `src/`-layout and flat-layout repositories both satisfy this. *Open:* namespace
-  packages without `__init__.py` (PEP 420) defeat the rule; a repository using them needs the root
-  declared, which is the one case where a glyph would depend on something outside the source.
+- **Python, the source root.** The nearest ancestor directory without a counted `__init__.py`, or the repository root;
+  `src/`-layout and flat-layout repositories both satisfy this.
+  The unit is the directories below the source root joined with `.`, then the base name, and a package's `__init__.py` takes the package's unit.
+  `a/b/c.py` under the packages `a` and `a/b` is `a.b.c`, its package `a/b/__init__.py` is `a.b`, and `scripts/tool.py` is `tool`.
+  A file with no unit gets no glyphs and its record is lossy: an `__init__.py` in the repository root, an `__init__` file whose extension differs in letter case,
+  and a file with a segment that is not an identifier under §3's rule (`my-script.py`, or a file below `my-pkg/`).
+  Its path self glyph, spelled by the Go unit alphabet, still addresses it.
+  Two files can mint one unit, `a/b.py` beside `a/b/__init__.py`.
+- **Python, which `__init__.py` counts.** Presence comes from a listing of the source being read, never from reading the file.
+  On the working tree it counts when it is a regular file, no symlink is on its path, and the ignore set matches neither it nor a directory above it.
+  At a revision it counts when the revision's tree lists it, with no ignore set.
+  On `delta`'s working-tree side it counts when git's working-tree listing, tracked plus untracked-not-ignored files, holds it.
+  Bound: a unit computed at a revision can differ from the working-tree unit when a tracked gitignored, symlinked or unstaged-deleted `__init__.py` is involved,
+  so a glyph minted on one side may not resolve on the other.
+- **Python, no namespace packages.** PEP 420 is not supported and no source root is declared.
+  A directory without `__init__.py` is always a source root, so the modules below a namespace package take their units from below it.
 - **C#, the global namespace.** A type declared outside any namespace has the unit `global`, as in
   C#'s own `global::`.
 - **C#, nested and file-scoped namespaces.** `namespace A { namespace B {} }` and `namespace A.B;`
@@ -135,8 +148,13 @@ and `Box[T]` to coexist). `func init()` may occur many times per package and Go 
 individual identity, only an order: `internal/logger#init` is one glyph, and with several `init`
 functions it resolves `multipart`, every one returned in run order (file order, then line).
 
-**Python.** `name` for a module-level `def` or `class`; `Class.name` for a method; nested classes
-chain, `Beta.Inner.handle`. No overloading, so no parentheses. A `def` decorated with
+**Python.** `name` for a module-level `def`, `async def` or `class`; `Class.name` for a method.
+The owner chain runs outermost first through classes and defs, so nested classes chain, `Beta.Inner.handle`,
+and a def nested in a def or a method is a symbol too: `run.helper`, `Widget.draw.inner`.
+Compound-statement blocks (`if`, `elif`, `else`, `try`, `except`, `finally`, `with`, `for`, `while`, `match`) are transparent to scope.
+Every unit segment and member component is an identifier that is not a hard keyword:
+`Widget.class` and a unit `app.def` are rejected, while the soft keywords `match`, `case`, `type` and `_` are identifiers (`app.shapes#match.case`).
+No overloading, so no parentheses. A `def` decorated with
 `@typing.overload` is a typing declaration of the implementation that follows it, not a second
 symbol: the stubs have no glyph and the undecorated implementation is the symbol.
 A decorator `@overload`, or a dotted one ending in `.overload`, marks a stub.
@@ -218,8 +236,11 @@ Which declarations get a glyph:
 | language | glyphed | not glyphed (today) |
 |---|---|---|
 | Go | package-level `func`, `type`, `const`, `var`; methods; interface methods | struct fields, local declarations |
-| Python | module-level `def` and `class`; methods; nested classes | attributes, local functions |
+| Python | `class`, `def` and `async def` at module level, in a class and in a def, nested defs included, through compound-statement blocks | assignments, class-level attributes, lambdas, comprehensions, `type` statements, overload stubs |
 | C# | types at any nesting depth (class, struct, interface, enum, record, record struct, delegate); methods, finalizers, instance, static and primary constructors, properties and a record's positional parameters, fields (one per declarator), constants and enum members, events, indexers, operators and conversion operators | locals, lambdas, local functions, accessors, members of a C# 14 `extension` block, a class or struct primary constructor's parameters, and any member declared in a namespace body or the compilation unit outside a type |
+
+A Python glyph's kind is `type` for a class, `method` for a def in a class body and `function` for any other def.
+A span starts at the first decorator.
 
 A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`, `const`, `event`,
 `indexer` or `operator`; Go never emits the last five of those words. A record's positional
@@ -308,6 +329,9 @@ A package self glyph the Go alphabet does not find as that directory, such as a 
 
 A target only the Python alphabet parses, such as `a#A.B.int`, is answered by Python alone in a repository holding a `.py` file, so it can be `not_found` with `unit: not_found`.
 In a repository with no `.py` file it is rejected as it would be without Python.
+Two bounds follow.
+In a repository holding `.py` files, a target only Python spells answers `not_found` where it would be rejected without them.
+In a repository with no `.py` file, a Create of the first Python module whose glyph only Python spells is rejected until a `.py` file exists.
 
 A target that no alphabet parses is rejected with one parse error; Python adds no reason of its own.
 It is C#'s when the unit half is a valid C# unit and the member holds a character outside Go's member alphabet (`(`, `[`, `<`, `~`, `@` or a space), so `Foo.Bar#Draw(Int32)` is told its canonical spelling.
@@ -340,6 +364,14 @@ answered once per occurrence. `resolve` can fail the entire call instead of answ
 failure then returns no answers at all, never a partial or padded slice, while a malformed target
 taints only its own answer; `name` has no such path and never fails batch-wide.
 
+`name --lang python` takes a unit that parses as a Python unit and a head, and reads no repository.
+It shells the head in one `class <owner>:` per owner component, outermost first, indenting every line of the head four spaces per level.
+It appends the colon when the head's last line lacks one and gives the head a `...` body.
+Decorator lines stay in the shelled text, so an `@overload` head answers `no_declaration`, as that stub has no glyph.
+It answers `invalid_container` for a unit that is not a Python unit, for an owner component that is not an identifier (`A(B)`),
+and when the minted owner chain differs from the requested one.
+Bound: an owner is always shelled as a class, so a def whose owner is a def is predicted kind `method` where extraction says `function`; the id is exact.
+
 A `#` in any path segment is an explicit error at both verbs — `toc` and `resolve` alike reject it,
 never reclassifying the target as the other kind. This sits beside an asymmetry that is not a
 contradiction: the contract above governs what a caller may *name*, while the walk's own
@@ -356,7 +388,20 @@ A Python class's members include the defs nested in its methods.
 A C# type's head is its declaration through its base list and constraints, a strict subset of its span.
 A C# `partial` type resolves `multipart`, and its `expand` answers `parts`, one head per part, instead of `head`, with the members of every part sorted by file and line.
 
-`enclose` reads every implemented language, and `delta` every one but Python, whose entries it reports `unsupported`.
+`enclose` and `delta` read every implemented language.
+A `.py` file is enclosed on the working tree and at a revision, with §2's unit computed from that source's `__init__.py` listing.
+A line inside nested glyphed declarations answers the innermost one, and a decorator line answers its decorated declaration.
+A line outside every glyphed declaration answers `not_found`, with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
+`delta` computes each `.py` entry's unit for each side from that side's `__init__.py` listing:
+the revision's tree listing at a revision, and git's working-tree listing on the working-tree side.
+A side is lossy when its record would be: a parse error, a file with no unit, an id that does not parse, or a name with overload stubs and no implementation.
+Its exact rename tier substitutes the identifier, and its evidence tier pairs symbols with the same unit, owner chain and kind and a different name.
+A changed file whose unit changes between sides reports deletes and creates, never renames.
+Two bounds follow.
+`delta` reports the symbols of changed files only, so an added or removed `__init__.py` that changes the units of untouched files reports no change for them.
+Renaming a def or class changes the owner chain of every symbol nested in it, and neither tier pairs symbols whose owner chains differ,
+so each nested symbol reports a delete and a create.
+
 A `.cs` file is enclosed on the working tree and at a revision like a Go file, and a line outside every member answers `not_found` with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` extracts a `.cs` file's symbols with their own namespaces as units, so a unit the caller supplies for a `.cs` entry is ignored, and a side holding a declaration that got no glyph is reported lossy.
 Its exact rename tier substitutes the identifier without its arity suffix (`Draw<>` as `Draw`) and never pairs an operator, conversion operator, indexer, finalizer or static constructor, since no identifier names them.

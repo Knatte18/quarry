@@ -16,8 +16,7 @@ const (
 	DispositionRemoved Disposition = "removed"
 	// DispositionChanged marks a file present on both sides and extracted on each.
 	DispositionChanged Disposition = "changed"
-	// DispositionUnsupported marks a file of a language delta does not compare:
-	// one whose extension resolves to no registered strategy, or a Python file.
+	// DispositionUnsupported marks a file whose extension resolves to no registered strategy.
 	// It contributes no symbols on either side and is not an error.
 	DispositionUnsupported Disposition = "unsupported"
 	// DispositionError marks an entry that was refused before extraction, or that failed extraction.
@@ -52,7 +51,8 @@ type DeltaEntry struct {
 	// After is the file's source bytes on the after side, under the same nil-vs-empty rule Before
 	// follows.
 	After []byte `json:"-"`
-	// BeforeUnit is the file's glyph unit on the before side.
+	// BeforeUnit is the file's glyph unit on the before side: a Go directory unit or a Python dotted module path.
+	// A .py entry whose unit is empty or unspellable contributes no symbols from that side and marks it lossy.
 	// A .cs entry ignores it: each C# symbol's unit is the namespace its declaration sits in.
 	BeforeUnit string `json:"-"`
 	// AfterUnit is the file's glyph unit on the after side, ignored for a .cs entry like BeforeUnit.

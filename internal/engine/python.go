@@ -7,6 +7,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -185,13 +186,13 @@ func (w *pythonWalker) glyphOf(owners []string, name string) glyph.Glyph {
 }
 
 // dropStubOnly reports the stub d, the first of a name with no implementation, in the dropped list.
-// Its error is the parse error when its id does not parse, and errPythonStubOnly otherwise.
+// Its error is errPythonStubOnly, which also wraps the parse error when its id does not parse.
 func (w *pythonWalker) dropStubOnly(d pythonDeclaration, owners []string) {
 	id := w.glyphOf(owners, d.name).String()
 	declStart, _, declEnd := goDeclOffsets(d.span, d.definition.ChildByFieldName("body"))
 	err := errPythonStubOnly
 	if _, parseErr := glyph.Parse(glyph.Python, id); parseErr != nil {
-		err = parseErr
+		err = fmt.Errorf("%w: %w", errPythonStubOnly, parseErr)
 	}
 	w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
 }

@@ -10,7 +10,60 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/Knatte18/quarry/glyph"
 )
+
+// pythonCheckout returns the root of the Python checkout named by QUARRY_PYTHON_REPO.
+// It never reads a tracked machine-specific path.
+// It skips, with the reason, when the variable is unset or names no directory.
+func pythonCheckout(t testing.TB) string {
+	t.Helper()
+
+	repo := os.Getenv("QUARRY_PYTHON_REPO")
+	if repo == "" {
+		t.Skip("QUARRY_PYTHON_REPO is unset; this machine has no Python checkout")
+	}
+	info, err := os.Stat(repo)
+	if err != nil || !info.IsDir() {
+		t.Skipf("QUARRY_PYTHON_REPO %q is not an existing directory; this machine has no Python checkout", repo)
+	}
+	return repo
+}
+
+// TestRoundTrip_PythonCheckout runs the round trip over a real Python checkout named by QUARRY_PYTHON_REPO.
+// For every Python glyph the walk lists, the unit lookup's spans equal the walk's, whatever the resolve status.
+// Every Python id also round-trips through glyph.Parse and String.
+// It fails when the walk lists no Python symbol, and logs how many Python glyphs it checked.
+func TestRoundTrip_PythonCheckout(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("skipping the Python checkout round trip in -short mode")
+	}
+	r := openRepo(t, pythonCheckout(t))
+
+	walked := assertSymbolRoundTrip(t, r)
+
+	checked := 0
+	for _, sym := range walked {
+		if sym.lang != glyph.Python {
+			continue
+		}
+		checked++
+		parsed, err := glyph.Parse(glyph.Python, sym.id)
+		if err != nil {
+			t.Errorf("glyph.Parse(Python, %q) failed: %v", sym.id, err)
+			continue
+		}
+		if got := parsed.String(); got != sym.id {
+			t.Errorf("glyph.Parse(Python, %q).String() = %q; want %q", sym.id, got, sym.id)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the walk listed no Python symbol; the round trip checked no Python glyph")
+	}
+	t.Logf("checked %d Python glyphs", checked)
+}
 
 // pythonFixtureDir returns the answer for the repository-relative directory dir inside answer.
 // It fails the test when answer holds none.

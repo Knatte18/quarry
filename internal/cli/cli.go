@@ -360,8 +360,10 @@ func rootUsageMessage(err error, flagRoot, cwd string) (string, bool) {
 //
 // runName's own pipeline, taking no root and no base directory:
 //
-//  1. Call quarry.Name with a one-element slice holding quarry.Declaration{Lang: glyph.Go (glyph.CSharp
-//     under --lang csharp), Unit: req.unit, Owner: req.owner, Decl: req.target}, and take the single result unconditionally — Name's own verifyNameCoverage
+//  1. Call quarry.Name with a one-element slice holding one quarry.Declaration.
+//     Its Unit, Owner and Decl are req.unit, req.owner and req.target.
+//     Its Lang is glyph.Go, glyph.CSharp under --lang csharp, or glyph.Python under --lang python.
+//     Take the single result unconditionally — Name's own verifyNameCoverage
 //     panics on an arity violation before any slice is returned, exactly as runResolve's own step 3
 //     records for verifyResolveCoverage.
 //  2. Check result.Reason == quarry.NameReasonInternal before rendering anything: the maker's
@@ -736,8 +738,11 @@ func runEnclose(req request, root string, stdin io.Reader, stdout, stderr io.Wri
 // the same stdout.
 func runName(req request, stdout, stderr io.Writer) int {
 	lang := glyph.Go
-	if req.lang == "csharp" {
+	switch req.lang {
+	case "csharp":
 		lang = glyph.CSharp
+	case "python":
+		lang = glyph.Python
 	}
 	results := quarry.Name([]quarry.Declaration{{Lang: lang, Unit: req.unit, Owner: req.owner, Decl: req.target}})
 	result := results[0]

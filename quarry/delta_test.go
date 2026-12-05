@@ -398,6 +398,56 @@ func TestDeltaGit_WorkingTreeSide(t *testing.T) {
 	}
 }
 
+// TestDeltaGit_Python covers a .py entry's units on both sides.
+// A renamed method in a package keeps its unit, owner chain and kind, so the exact tier pairs it.
+// A changed module whose directory gains an __init__.py changes unit, so its symbols are deleted and created instead.
+// That holds whether the after side is a revision or the working tree.
+func TestDeltaGit_Python(t *testing.T) {
+	t.Run("MethodRenameIsExactTier", func(t *testing.T) {
+		f := newDeltaFixture(t)
+		f.write("pkg/__init__.py", "")
+		from := f.writeAndCommit("pkg/shapes.py", "class Shape:\n    def area(self):\n        return self.w * self.h\n", "base")
+		to := f.writeAndCommit("pkg/shapes.py", "class Shape:\n    def surface(self):\n        return self.w * self.h\n", "rename")
+
+		answer, err := openDeltaRepo(t, f.root).DeltaGit(from, to, ".")
+		if err != nil {
+			t.Fatalf("DeltaGit returned error: %v", err)
+		}
+		if len(answer.Renamed) != 1 || answer.Renamed[0].From.ID != "pkg.shapes#Shape.area" || answer.Renamed[0].To.ID != "pkg.shapes#Shape.surface" {
+			t.Errorf("Renamed = %+v; want pkg.shapes#Shape.area renamed to pkg.shapes#Shape.surface", answer.Renamed)
+		}
+		if len(answer.Created) != 0 || len(answer.Deleted) != 0 {
+			t.Errorf("Created = %+v, Deleted = %+v; want both empty after the exact-tier pair", answer.Created, answer.Deleted)
+		}
+	})
+
+	t.Run("UnitChangeReportsDeletesAndCreates", func(t *testing.T) {
+		for _, workingTree := range []bool{false, true} {
+			f := newDeltaFixture(t)
+			from := f.writeAndCommit("lib/util.py", "def helper():\n    return 1\n", "base")
+			f.write("lib/__init__.py", "")
+			f.write("lib/util.py", "def helper():\n    return 2\n")
+			to := ""
+			if !workingTree {
+				to = f.commit("make lib a package")
+			}
+
+			answer, err := openDeltaRepo(t, f.root).DeltaGit(from, to, ".")
+			if err != nil {
+				t.Fatalf("DeltaGit(working tree %v) returned error: %v", workingTree, err)
+			}
+			if !hasSymbolID(answer.Deleted, "util#helper") || !hasSymbolID(answer.Created, "lib.util#helper") {
+				t.Errorf("working tree %v: Deleted = %+v, Created = %+v; want util#helper deleted and lib.util#helper created",
+					workingTree, answer.Deleted, answer.Created)
+			}
+			if len(answer.Renamed) != 0 || len(answer.RenameCandidates) != 0 || len(answer.Modified) != 0 {
+				t.Errorf("working tree %v: Renamed = %+v, RenameCandidates = %+v, Modified = %+v; want none across a unit change",
+					workingTree, answer.Renamed, answer.RenameCandidates, answer.Modified)
+			}
+		}
+	})
+}
+
 // TestDeltaGit_ErrorIdentity asserts that an unresolvable revision, a root that is a subdirectory of
 // a repository, and a root outside any repository each surface through the facade's own aliased
 // sentinels, matched by identity, and that the two typed errors yield their fields when extracted by
