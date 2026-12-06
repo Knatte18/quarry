@@ -24,11 +24,15 @@ type Strategy interface {
 	// That is a directory-level fact, established once by the walk over every file in a directory.
 	// For Python it is the file's dotted module path, computed from the path before extraction.
 	// It is "" for a Python file whose path spells no unit.
+	// For TypeScript it is the file's repository-relative path,
+	// and "" for a file whose path the TypeScript alphabet cannot spell or that does not count.
 	// A strategy whose language spells units by declaration ignores it and mints its own from the declarations in the file.
 	// Symbols never descends into a function or method body —
 	// only container nodes (types, namespaces, classes) are walked for nested declarations.
 	// Python is the exception: a def nests in a def body, so its strategy descends into def bodies too.
-	// SigEnd is set per the language-specific derivation, or left zero for a symbol with no body.
+	// A TypeScript namespace body is walked like the file, as a container.
+	// SigEnd is set per the language-specific derivation, or left zero for a symbol with no body in every language but TypeScript.
+	// A TypeScript symbol always carries the line its head ends on.
 	// Symbols returns an empty, non-nil slice when the file has no listable declaration.
 	// Its second result lists the declarations the strategy minted an id for but must leave out.
 	// A symbol whose minted id fails glyph.Parse under the strategy's own language is never in the symbol slice and always in the dropped list.

@@ -116,8 +116,8 @@ func TestGlyph_String_DoesNotMutateOwner(t *testing.T) {
 	}
 }
 
-// roundTripAccept is every accept table whose rows carry their own Lang: Go's, C#'s and Python's.
-var roundTripAccept = append(append(append([]acceptCase{}, goAccept...), csharpAccept...), pythonAccept...)
+// roundTripAccept is every accept table whose rows carry their own Lang: Go's, C#'s, Python's and TypeScript's.
+var roundTripAccept = append(append(append(append([]acceptCase{}, goAccept...), csharpAccept...), pythonAccept...), typeScriptAccept...)
 
 // TestRoundTrip_ParseThenString asserts that, for every input in roundTripAccept, parsed under its own Lang, and every self-form input in selfAccept, Parse then String returns exactly the original input.
 // This is total over roundTripAccept: each alphabet accepts only the canonical spelling, so no case is carved out.

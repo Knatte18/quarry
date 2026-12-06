@@ -58,6 +58,18 @@ var unitPathCases = []struct {
 		wantOK:   false,
 	},
 	{
+		name:     "TypeScript member glyph yields the file",
+		glyph:    Glyph{Lang: TypeScript, Unit: "src/app/cart.ts", Owner: []string{"Cart"}, Name: "add"},
+		wantPath: "src/app/cart.ts",
+		wantOK:   true,
+	},
+	{
+		name:     "TypeScript self glyph yields the file",
+		glyph:    Glyph{Lang: TypeScript, Unit: "types/env.d.ts"},
+		wantPath: "types/env.d.ts",
+		wantOK:   true,
+	},
+	{
 		name:     "zero Glyph has no known alphabet",
 		glyph:    Glyph{},
 		wantPath: "",

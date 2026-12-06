@@ -22,7 +22,7 @@ const (
 	// ReasonUnitEmpty fires when the unit half is the empty string.
 	ReasonUnitEmpty Reason = "unit_empty"
 	// ReasonUnitEmptySegment fires when a separated segment of the unit is empty:
-	// "/"-separated in Go, "."-separated in C# and Python.
+	// "/"-separated in Go and TypeScript, "."-separated in C# and Python.
 	ReasonUnitEmptySegment Reason = "unit_empty_segment"
 	// ReasonUnitDotSegment fires when a segment of the unit is "." or "..".
 	ReasonUnitDotSegment Reason = "unit_dot_segment"
@@ -66,6 +66,9 @@ const (
 	ReasonMissingParens Reason = "missing_parens"
 	// ReasonUnknownOperator fires when the token after "operator" is not an overloadable C# operator.
 	ReasonUnknownOperator Reason = "unknown_operator"
+	// ReasonUnitExtension fires when a TypeScript unit's last segment does not end in a TypeScript file extension.
+	// The Detail is that segment.
+	ReasonUnitExtension Reason = "unit_extension"
 )
 
 // Reasons lists every Reason value, in the same order as the constant block above.
@@ -95,6 +98,7 @@ var Reasons = []Reason{
 	ReasonIndexerBrackets,
 	ReasonMissingParens,
 	ReasonUnknownOperator,
+	ReasonUnitExtension,
 }
 
 // reasonText gives each Reason a short phrase naming what was wrong. Every phrase differs from
@@ -123,6 +127,7 @@ var reasonText = map[Reason]string{
 	ReasonIndexerBrackets:      "an indexer is spelled this[...] and no other name takes square brackets",
 	ReasonMissingParens:        "this member needs a parameter list in parentheses",
 	ReasonUnknownOperator:      "the token after \"operator\" is not an overloadable operator",
+	ReasonUnitExtension:        "unit does not end in a file extension the language reads",
 }
 
 // ParseError reports why Parse rejected an input. Callers use errors.As and switch on Reason.

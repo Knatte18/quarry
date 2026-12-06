@@ -14,9 +14,13 @@ import (
 // extensionLanguages maps a lowercase, dot-prefixed file extension to the canonical language
 // name it resolves to.
 var extensionLanguages = map[string]string{
-	".go": "go",
-	".cs": "csharp",
-	".py": "python",
+	".go":  "go",
+	".cs":  "csharp",
+	".py":  "python",
+	".ts":  "typescript",
+	".tsx": "typescript",
+	".mts": "typescript",
+	".cts": "typescript",
 }
 
 // LanguageForExtension maps a file extension to its canonical language name. ext is lowercased
@@ -72,7 +76,6 @@ var extensionHeaderRules = map[string]headerRule{
 	".css":  cssCommentHeader,
 	".js":   scriptCommentHeader,
 	".mjs":  scriptCommentHeader,
-	".ts":   scriptCommentHeader,
 	".yaml": hashBlockHeader,
 	".yml":  hashBlockHeader,
 	".toml": hashBlockHeader,

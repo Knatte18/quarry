@@ -18,6 +18,7 @@ type Kind string
 // The Kind values toc file ever emits. No other value is valid.
 const (
 	// KindFunction marks a free function: a Go func with no receiver, or a Python def outside a class body.
+	// A TypeScript function, and a TypeScript declarator whose value is a function or arrow function, is one too.
 	KindFunction Kind = "function"
 	// KindMethod marks a function bound to a receiver, including an interface method.
 	// A Python def whose scope is a class body is one too.
@@ -25,14 +26,16 @@ const (
 	// KindType marks a type-level declaration.
 	KindType Kind = "type"
 	// KindConst marks a package-level const declaration.
+	// A TypeScript const declarator that is not a function, and a TypeScript enum member, is one too.
 	KindConst Kind = "const"
-	// KindVar marks a package-level var declaration.
+	// KindVar marks a package-level var declaration, or a TypeScript let or var declarator that is not a function.
 	KindVar Kind = "var"
-	// KindConstructor marks a C# instance, static or primary constructor.
+	// KindConstructor marks a C# instance, static or primary constructor, or a TypeScript class constructor.
 	KindConstructor Kind = "constructor"
 	// KindProperty marks a C# property or a record's positional parameter.
+	// A TypeScript get or set accessor and a TypeScript interface property signature are ones too.
 	KindProperty Kind = "property"
-	// KindField marks a C# field that is not a const.
+	// KindField marks a C# field that is not a const, or a TypeScript class field.
 	KindField Kind = "field"
 	// KindEvent marks a C# event or event field.
 	KindEvent Kind = "event"
@@ -110,9 +113,10 @@ type Symbol struct {
 	// and the first line of the declaration otherwise. 1-based, inclusive.
 	Start int `json:"start"`
 	// SigEnd is the last line of the signature, 1-based and inclusive like Start and End. It is the
-	// semantic "where the body begins" line, derived per language, and is zero — hence omitted by
-	// omitempty — for a symbol with no body at all, such as a Go type alias. Every real line number
-	// is 1-based, so zero is unambiguous as the absent marker.
+	// semantic "where the body begins" line, derived per language. In every language but TypeScript it is
+	// zero — hence omitted by omitempty — for a symbol with no body at all, such as a Go type alias.
+	// A TypeScript symbol always carries the line its head ends on, which is its own last line when
+	// it has no body. Every real line number is 1-based, so zero is unambiguous as the absent marker.
 	SigEnd int `json:"sigend,omitempty"`
 	// End is the last line of the declaration. 1-based, inclusive.
 	End int `json:"end"`

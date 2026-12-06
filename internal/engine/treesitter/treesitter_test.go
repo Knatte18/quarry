@@ -24,6 +24,8 @@ func TestWithTree_ParsesEachWiredLanguage(t *testing.T) {
 		{"Go", "go", "package main\n", "source_file"},
 		{"CSharp", "csharp", "namespace N { class C {} }\n", "compilation_unit"},
 		{"Python", "python", "def f():\n    pass\n", "module"},
+		{"TypeScriptTypeAssertion", "typescript", "let n = <number>value;\nconst f = <T>(x: T) => x;\n", "program"},
+		{"TSX", "tsx", "const e = <div>{label}</div>;\n", "program"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

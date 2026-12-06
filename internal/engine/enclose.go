@@ -360,7 +360,7 @@ func (r *Repo) worktreeFileOutcome(file string, m *fileMemo) fileOutcome {
 // exactly as Enclose answers against the working tree:
 // element i answers locs[i], and a nil or empty locs yields an empty, non-nil slice.
 // The revision has no ignore set and no symlinks: every file files lists is read, and the Go files vote on their directory's package.
-// A Python file's unit counts the __init__.py files that files lists.
+// A Python file's unit counts the __init__.py files that files lists, and every TypeScript file files lists counts toward its unit.
 //
 // The only whole-call failures are a GoFiles or Read error, which return a nil slice and that error;
 // every per-location problem is that item's rejection.
@@ -417,6 +417,8 @@ func (r *Repo) encloseFrom(files RevisionFiles, locs []Location, m *fileMemo) ([
 		bases, _ := listBases(dir)
 		return slices.Contains(bases, pythonPackageInit)
 	}
+	// Only the files a directory listing returns are ever read, so every file read counts.
+	m.fileCounts = func(string) bool { return true }
 
 	dirs := make(map[string]revisionDir)
 	loadDir := func(dir string) (revisionDir, bool) {

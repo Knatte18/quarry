@@ -12,6 +12,7 @@
 // A Python unit is a per-file fact instead.
 // PythonUnit derives it from the file's path and the __init__.py files above it.
 // Each source of files supplies the __init__.py presence callback it reads.
+// A TypeScript unit is the file's own path, which TypeScriptUnit checks the TypeScript alphabet spells.
 
 package engine
 
@@ -70,6 +71,19 @@ func PythonUnit(relPath string, hasInit func(dir string) bool) (unit string, ok 
 		return "", false
 	}
 	return unit, true
+}
+
+// TypeScriptUnit returns the unit of the TypeScript file at relPath: relPath itself, extension included.
+// relPath is repository-relative and uses forward slashes.
+// An index.ts file is a unit of its own, never its directory's.
+// ok is false, and the unit "", when the TypeScript alphabet cannot spell relPath as a unit,
+// such as a path holding a space or one whose extension is spelled in upper case.
+// Whether the file counts toward a unit at all is the caller's to decide from its own source of files.
+func TypeScriptUnit(relPath string) (unit string, ok bool) {
+	if _, err := glyph.Self(glyph.TypeScript, relPath); err != nil {
+		return "", false
+	}
+	return relPath, true
 }
 
 // UnitsForClauseMap runs the clause vote fileMemo.dirVote applies per directory over clauses —
@@ -144,7 +158,7 @@ func PackageClause(base string, src []byte) (clause string, ok bool) {
 	if !utf8.Valid(src) {
 		return "", false
 	}
-	if err := treesitter.WithTree(lang, src, func(root *ts.Node, _ bool) error {
+	if err := treesitter.WithTree(grammarFor(lang, base), src, func(root *ts.Node, _ bool) error {
 		clause = strategy.Package(root, src)
 		return nil
 	}); err != nil {

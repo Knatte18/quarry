@@ -19,6 +19,7 @@ import (
 	tscsharp "github.com/tree-sitter/tree-sitter-c-sharp/bindings/go"
 	tsgo "github.com/tree-sitter/tree-sitter-go/bindings/go"
 	tspython "github.com/tree-sitter/tree-sitter-python/bindings/go"
+	tstypescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 
 	// Blank-imported so cgoguard is a build-graph dependency of every package that links
 	// tree-sitter: this makes the CGO_ENABLED=0 guard fire before this package's own cgo imports
@@ -26,13 +27,16 @@ import (
 	_ "github.com/Knatte18/quarry/internal/cgoguard"
 )
 
-// grammars maps each canonical language name this package wires to the unsafe.Pointer its grammar
-// module exports. NewLanguage is called lazily, once per WithTree call, rather than once at
-// package init.
+// grammars maps each grammar name this package wires to the unsafe.Pointer its grammar module
+// exports. A grammar name is a canonical language name, or for a language parsed by more than one
+// grammar, the name of its extra grammar: TypeScript's "tsx" reads the JSX a .tsx file holds.
+// NewLanguage is called lazily, once per WithTree call, rather than once at package init.
 var grammars = map[string]func() *ts.Language{
-	"go":     func() *ts.Language { return ts.NewLanguage(tsgo.Language()) },
-	"csharp": func() *ts.Language { return ts.NewLanguage(tscsharp.Language()) },
-	"python": func() *ts.Language { return ts.NewLanguage(tspython.Language()) },
+	"go":         func() *ts.Language { return ts.NewLanguage(tsgo.Language()) },
+	"csharp":     func() *ts.Language { return ts.NewLanguage(tscsharp.Language()) },
+	"python":     func() *ts.Language { return ts.NewLanguage(tspython.Language()) },
+	"typescript": func() *ts.Language { return ts.NewLanguage(tstypescript.LanguageTypescript()) },
+	"tsx":        func() *ts.Language { return ts.NewLanguage(tstypescript.LanguageTSX()) },
 }
 
 // onRelease is an unexported test seam: nil in production, and invoked from WithTree after both
@@ -40,13 +44,13 @@ var grammars = map[string]func() *ts.Language{
 // both C allocations were released on every route; production code must never assign it.
 var onRelease func()
 
-// Supported reports whether a grammar is wired for the canonical language name lang.
+// Supported reports whether a grammar is wired under the name lang.
 func Supported(lang string) bool {
 	_, ok := grammars[lang]
 	return ok
 }
 
-// Languages returns the sorted canonical names this package has a wired grammar for.
+// Languages returns the sorted grammar names this package has a wired grammar for.
 func Languages() []string {
 	names := make([]string, 0, len(grammars))
 	for name := range grammars {
@@ -56,8 +60,8 @@ func Languages() []string {
 	return names
 }
 
-// WithTree parses src as lang and calls fn with the resulting tree's root node and whether the
-// parse was partial (tree.RootNode().HasError()).
+// WithTree parses src with the grammar named lang and calls fn with the resulting tree's root node
+// and whether the parse was partial (tree.RootNode().HasError()).
 //
 // WithTree owns the whole parse lifecycle: it resolves the grammar, constructs a *ts.Parser,
 // releases it with a deferred Close, sets the language, parses src, constructs the resulting

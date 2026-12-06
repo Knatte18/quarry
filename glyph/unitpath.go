@@ -13,12 +13,14 @@ package glyph
 // file for a file unit — so Go returns it unchanged with ok true (docs/glyph.md §3).
 // A C# namespace is not a path at all, so C# decides false.
 // A Python dotted module is not a repository-relative path either, so Python decides false.
+// A TypeScript unit is the file's repository-relative path, so TypeScript returns it unchanged with
+// ok true: always a file, where a Go member glyph's path is a directory.
 //
 // The path is returned exactly as the unit is spelled: repository-relative, forward slashes, no
 // filepath.Join and no OS-specific separators. Callers own disk semantics.
 func (g Glyph) UnitPath() (path string, ok bool) {
 	switch g.Lang {
-	case Go:
+	case Go, TypeScript:
 		return g.Unit, true
 	case CSharp, Python:
 		return "", false

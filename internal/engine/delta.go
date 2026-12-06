@@ -83,7 +83,7 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 	case string(glyph.Python):
 		spellable = pythonUnitSpellable(unit)
 	}
-	err := treesitter.WithTree(lang, src, func(root *ts.Node, partial bool) error {
+	err := treesitter.WithTree(grammarFor(lang, path), src, func(root *ts.Node, partial bool) error {
 		lossy = partial
 		if !spellable {
 			lossy = lossy || lang == string(glyph.Python)

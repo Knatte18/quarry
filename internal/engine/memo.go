@@ -19,7 +19,7 @@ import (
 )
 
 // fileRecord is everything one read and parse of a file yields.
-// Go symbols carry the placeholder unit "" and no File, Python symbols carry the unit of the file's path,
+// Go symbols carry the placeholder unit "" and no File, Python and TypeScript symbols carry the unit of the file's path,
 // and a language that spells units by declaration mints its own units;
 // consumers stamp a copy through stampSymbols, never the record itself.
 type fileRecord struct {
@@ -83,9 +83,12 @@ type fileMemo struct {
 	hasInit func(dir string) bool
 	// inits memoises the working-tree answer of hasInit per repository-relative directory.
 	inits map[string]bool
+	// fileCounts reports whether a repository-relative file counts toward a TypeScript unit.
+	// It answers for the same source of files read reads from.
+	fileCounts func(rel string) bool
 }
 
-// newFileMemo builds an empty fileMemo for r, reading files and __init__.py presence from the working tree.
+// newFileMemo builds an empty fileMemo for r, reading files, __init__.py presence and which files count from the working tree.
 // With allSymbols true every record build extracts symbols;
 // otherwise a build extracts them only when the requesting consumer wants that file's symbols.
 func newFileMemo(r *Repo, allSymbols bool) *fileMemo {
@@ -102,6 +105,7 @@ func newFileMemo(r *Repo, allSymbols bool) *fileMemo {
 		inits: make(map[string]bool),
 	}
 	m.hasInit = m.worktreeHasInit
+	m.fileCounts = r.fileCountsOnDisk
 	return m
 }
 
@@ -116,19 +120,22 @@ func (m *fileMemo) worktreeHasInit(dir string) bool {
 	return counts
 }
 
-// initCountsOnDisk reports whether dir's __init__.py counts on the working tree:
+// initCountsOnDisk reports whether dir's __init__.py counts on the working tree, as fileCountsOnDisk decides.
+// The repository root's __init__.py never counts.
+func (r *Repo) initCountsOnDisk(dir string) bool {
+	return dir != "." && r.fileCountsOnDisk(joinRel(dir, pythonPackageInit))
+}
+
+// fileCountsOnDisk reports whether the repository-relative file rel counts on the working tree:
 // it is a regular file, not a symlink, no directory on its path is a symlink,
 // and the ignore rules the walk applies match neither it nor a directory on its path.
 // It reads the file's metadata only, never its bytes, and a .gitignore it cannot read counts the file absent.
-// The repository root's __init__.py never counts.
-func (r *Repo) initCountsOnDisk(dir string) bool {
-	if dir == "." {
-		return false
-	}
-	info, err := os.Lstat(filepath.Join(r.absDir(dir), pythonPackageInit))
+func (r *Repo) fileCountsOnDisk(rel string) bool {
+	info, err := os.Lstat(filepath.Join(r.root, filepath.FromSlash(rel)))
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
+	dir, _ := splitDirBase(rel)
 	ig := newIgnoreSet(r.root)
 	for _, d := range append(ancestorChain(dir), dir) {
 		if d != "." {
@@ -144,7 +151,7 @@ func (r *Repo) initCountsOnDisk(dir string) bool {
 			return false
 		}
 	}
-	return !ig.match(joinRel(dir, pythonPackageInit), false)
+	return !ig.match(rel, false)
 }
 
 // lineCount returns the number of lines in src:
@@ -163,23 +170,27 @@ func lineCount(src []byte) int {
 // The bytes come from read, called with the file's repository-relative path.
 // A Python file's unit is computed from its path by PythonUnit with hasInit before extraction and handed to the strategy;
 // a Python file whose path spells no unit has every id dropped.
+// A TypeScript file's unit is its path, by TypeScriptUnit, when fileCounts counts the file;
+// a TypeScript file whose path spells no unit, or that does not count, has every id dropped.
+// A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
-// A Python file whose path spells no unit is lossy too.
+// A Python or TypeScript file with no unit is lossy too.
 // A read failure, invalid UTF-8 or a failed parse yields a record holding only err
 // (and lines, when the bytes were read);
 // a file with no language or strategy yields a record holding only its header and lines.
-func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error), hasInit func(dir string) bool) *fileRecord {
+func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error), hasInit func(dir string) bool, fileCounts func(rel string) bool) *fileRecord {
 	rec := &fileRecord{withSymbols: withSymbols}
 
-	src, err := read(joinRel(dirRel, base))
+	rel := joinRel(dirRel, base)
+	src, err := read(rel)
 	if err != nil {
 		rec.err = err.Error()
 		return rec
 	}
 	rec.lines = lineCount(src)
 	if !utf8.Valid(src) {
-		rec.err = fmt.Sprintf("engine: %s: not valid UTF-8", joinRel(dirRel, base))
+		rec.err = fmt.Sprintf("engine: %s: not valid UTF-8", rel)
 		return rec
 	}
 
@@ -191,12 +202,18 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 	}
 
 	unit, hasUnit := "", true
-	if lang == string(glyph.Python) {
-		unit, hasUnit = PythonUnit(joinRel(dirRel, base), hasInit)
+	switch lang {
+	case string(glyph.Python):
+		unit, hasUnit = PythonUnit(rel, hasInit)
+	case string(glyph.TypeScript):
+		unit, hasUnit = TypeScriptUnit(rel)
+		if hasUnit && !fileCounts(rel) {
+			unit, hasUnit = "", false
+		}
 	}
 
 	var parsedRec fileRecord
-	err = treesitter.WithTree(lang, src, func(root *ts.Node, partial bool) error {
+	err = treesitter.WithTree(grammarFor(lang, base), src, func(root *ts.Node, partial bool) error {
 		parsedRec.header = FirstParagraph(strategy.Header(root, src))
 		parsedRec.test = strategy.TestFile(base)
 		parsedRec.generated = strategy.Generated(root, src)
@@ -236,7 +253,7 @@ func (m *fileMemo) record(dirRel, base string, wantSymbols bool) *fileRecord {
 		return rec
 	}
 	m.builds[path]++
-	rec := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read, m.hasInit)
+	rec := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read, m.hasInit, m.fileCounts)
 	m.records[path] = rec
 	return rec
 }
@@ -258,8 +275,8 @@ func (m *fileMemo) dirRecords(dirRel string, bases []string, wantSymbols func(ba
 //
 // The Go vote counts the clauses of Go records only.
 // The answer's language is the one with the most files in recs, and the smaller language name breaks a tie.
-// Every file whose extension maps to a language other than Python counts, parsed or not.
-// Python files never count: the vote exists for a package clause, which Python has no counterpart to.
+// Every file whose extension maps to a language other than Python and TypeScript counts, parsed or not.
+// Python and TypeScript files never count: the vote exists for a package clause, which neither language has a counterpart to.
 // The answer's package is the Go vote when that language is Go, and otherwise the clause most of that language's files declare, the smallest breaking a tie.
 func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise bool) dirVote {
 	if memoise {
@@ -272,7 +289,7 @@ func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise b
 	otherClauseCounts := make(map[string]map[string]int)
 	fileCounts := make(map[string]int)
 	for base, rec := range recs {
-		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang != string(glyph.Python) {
+		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang != string(glyph.Python) && lang != string(glyph.TypeScript) {
 			fileCounts[lang]++
 		}
 		if !rec.hasClause {

@@ -53,7 +53,7 @@ func isASCIIControl(r rune) bool {
 // without reaching checkGoMember at all: "#", ".#" and "a//b#" are still rejects, because their
 // unit halves fail first.
 func parseGo(input, unit, member string) (Glyph, error) {
-	if err := checkGoUnit(input, unit); err != nil {
+	if err := checkGoUnit(Go, input, unit); err != nil {
 		return Glyph{}, err
 	}
 	if member == "" {
@@ -67,24 +67,26 @@ func parseGo(input, unit, member string) (Glyph, error) {
 }
 
 // checkGoUnit validates unit against the Go alphabet's unit rules, returning a *ParseError with
-// Lang: Go and Input: input on the first rule unit fails. There is no "#" check here, because
-// Parse's own count rule has already rejected any input carrying more than one "#" before unit was
-// split out, and no "/" check inside a segment, because "/" is the segment separator itself.
-func checkGoUnit(input, unit string) error {
+// Lang: lang and Input: input on the first rule unit fails. lang is the alphabet whose unit is being
+// checked, since every alphabet that spells units as paths shares these rules. There is no "#" check
+// here, because Parse's own count rule has already rejected any input carrying more than one "#"
+// before unit was split out, and no "/" check inside a segment, because "/" is the segment separator
+// itself.
+func checkGoUnit(lang Language, input, unit string) error {
 	if unit == "" {
-		return &ParseError{Lang: Go, Input: input, Reason: ReasonUnitEmpty}
+		return &ParseError{Lang: lang, Input: input, Reason: ReasonUnitEmpty}
 	}
 
 	for _, segment := range strings.Split(unit, "/") {
 		if segment == "" {
-			return &ParseError{Lang: Go, Input: input, Reason: ReasonUnitEmptySegment}
+			return &ParseError{Lang: lang, Input: input, Reason: ReasonUnitEmptySegment}
 		}
 		if segment == "." || segment == ".." {
-			return &ParseError{Lang: Go, Input: input, Reason: ReasonUnitDotSegment, Detail: segment}
+			return &ParseError{Lang: lang, Input: input, Reason: ReasonUnitDotSegment, Detail: segment}
 		}
 		for _, r := range segment {
 			if r == '\\' || isASCIIControl(r) || unicode.IsSpace(r) {
-				return &ParseError{Lang: Go, Input: input, Reason: ReasonUnitBadRune, Detail: fmt.Sprintf("%q", r)}
+				return &ParseError{Lang: lang, Input: input, Reason: ReasonUnitBadRune, Detail: fmt.Sprintf("%q", r)}
 			}
 		}
 	}
