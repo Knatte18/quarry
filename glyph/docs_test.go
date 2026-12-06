@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5, in the Go, C# and Python alphabets.
+// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5, in the Go, C#, Python and TypeScript alphabets.
 var docsAccept = []acceptCase{
 	// §1 — the form and the unit: the example table's whole-glyph rows, including the two self-form
 	// rows this task adds.
@@ -105,6 +105,74 @@ var docsAccept = []acceptCase{
 		name: "§5 a target only the Python alphabet parses", section: "5",
 		input: "a#A.B.int",
 		want:  Glyph{Lang: Python, Unit: "a", Owner: []string{"A", "B"}, Name: "int"},
+	},
+
+	// §1, §2, §3 and §5 — the TypeScript example rows: a method, the self form, a dotted namespace, reserved and "$" names,
+	// the path self glyph the Go alphabet spells for the same file, and the targets §5 discusses.
+	{
+		name: "§1 TypeScript method on a class", section: "1",
+		input: "src/app/cart.ts#Cart.add",
+		want:  Glyph{Lang: TypeScript, Unit: "src/app/cart.ts", Owner: []string{"Cart"}, Name: "add"},
+	},
+	{
+		name: "§1 TypeScript self form, file", section: "1",
+		input: "src/app/cart.ts#",
+		want:  Glyph{Lang: TypeScript, Unit: "src/app/cart.ts"},
+	},
+	{
+		name: "§2 Go path self glyph of a TypeScript file", section: "2",
+		input: "src/app/cart.ts#",
+		want:  Glyph{Lang: Go, Unit: "src/app/cart.ts"},
+	},
+	{
+		name: "§3 TypeScript method in a short unit", section: "3",
+		input: "src/a.ts#Cart.add",
+		want:  Glyph{Lang: TypeScript, Unit: "src/a.ts", Owner: []string{"Cart"}, Name: "add"},
+	},
+	{
+		name: "§3 TypeScript dotted namespace", section: "3",
+		input: "src/a.ts#A.B",
+		want:  Glyph{Lang: TypeScript, Unit: "src/a.ts", Owner: []string{"A"}, Name: "B"},
+	},
+	{
+		name: "§3 TypeScript reserved word is an identifier", section: "3",
+		input: "src/a.ts#Store.default",
+		want:  Glyph{Lang: TypeScript, Unit: "src/a.ts", Owner: []string{"Store"}, Name: "default"},
+	},
+	{
+		name: "§3 TypeScript name with a dollar sign", section: "3",
+		input: "src/a.ts#$store",
+		want:  Glyph{Lang: TypeScript, Unit: "src/a.ts", Name: "$store"},
+	},
+	{
+		name: "§5 TypeScript member of a unit holding a slash", section: "5",
+		input: "src/cart.ts#Cart",
+		want:  Glyph{Lang: TypeScript, Unit: "src/cart.ts", Name: "Cart"},
+	},
+	{
+		name: "§5 TypeScript root-level unit", section: "5",
+		input: "cart.ts#Cart",
+		want:  Glyph{Lang: TypeScript, Unit: "cart.ts", Name: "Cart"},
+	},
+	{
+		name: "§5 TypeScript self glyph beside the Go path self glyph", section: "5",
+		input: "src/cart.ts#",
+		want:  Glyph{Lang: TypeScript, Unit: "src/cart.ts"},
+	},
+	{
+		name: "§5 a target only the TypeScript alphabet parses, three components", section: "5",
+		input: "internal/x.ts#A.B.C",
+		want:  Glyph{Lang: TypeScript, Unit: "internal/x.ts", Owner: []string{"A", "B"}, Name: "C"},
+	},
+	{
+		name: "§5 a TypeScript reserved word beside a root-level unit", section: "5",
+		input: "cart.ts#Store.default",
+		want:  Glyph{Lang: TypeScript, Unit: "cart.ts", Owner: []string{"Store"}, Name: "default"},
+	},
+	{
+		name: "§5 the path self glyph enclose answers for a file outside every declaration", section: "5",
+		input: "src/a.ts#",
+		want:  Glyph{Lang: Go, Unit: "src/a.ts"},
 	},
 
 	// §1 — the C# example rows.
@@ -382,6 +450,26 @@ var docsReject = []rejectCase{
 		name: "§3 a Python hard keyword as a unit segment", section: "3",
 		lang: Python, input: "app.def#",
 		reason: ReasonUnitNotIdentifier, detail: "def",
+	},
+	{
+		name: "§2 a TypeScript unit without an extension", section: "2",
+		lang: TypeScript, input: "src/cart#Cart",
+		reason: ReasonUnitExtension, detail: "cart",
+	},
+	{
+		name: "§2 a TypeScript unit with an upper-case extension", section: "2",
+		lang: TypeScript, input: "src/cart.TS#Cart",
+		reason: ReasonUnitExtension, detail: "cart.TS",
+	},
+	{
+		name: "§3 a TypeScript member with a parameter list", section: "3",
+		lang: TypeScript, input: "src/a.ts#Cart.add(number)",
+		reason: ReasonMemberParens, detail: "'('",
+	},
+	{
+		name: "§3 a TypeScript member component that is not an identifier", section: "3",
+		lang: TypeScript, input: "src/a.ts#Cart.2d",
+		reason: ReasonMemberNotIdentifier, detail: "2d",
 	},
 }
 

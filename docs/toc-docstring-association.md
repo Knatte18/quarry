@@ -2,20 +2,22 @@
 
 **Task:** `toc-verbs`.
 This is a standalone reference to the tree-sitter node shapes the toc extraction strategies read.
-A reader adding a sixth language should be able to work from this document alone, without reading any
+A reader adding a further language should be able to work from this document alone, without reading any
 existing strategy's source.
 
 ## Status by language
 
-Three languages are **implemented** and ship a concrete `Strategy`: Go, Python, and C#.
-Two are **designed but not implemented**: TypeScript and Rust.
+Go, Python, C# and TypeScript are **implemented** and ship a concrete `Strategy`.
+Rust is **designed but not implemented**.
 An unimplemented language still resolves to a real language name through the extension map, then to
 `ErrLanguageUnsupported` — never to a silent empty result.
 
-The three implemented shapes below are recorded as **confirmed facts**: they were established by
+The implemented shapes below are recorded as **confirmed facts**: they were established by
 dumping real parse trees from the pinned grammars (`tree-sitter-go` v0.25.0, `tree-sitter-python`
 v0.25.0, `tree-sitter-c-sharp` v0.23.5), not inferred from documentation.
-The two unimplemented shapes are recorded as **design intent**: the shapes a future implementer is
+TypeScript's were read from `tree-sitter-typescript` v0.23.2's own `grammar.json` and `node-types.json`
+and are pinned by the strategy's fixture tests.
+The unimplemented shape is recorded as **design intent**: the shape a future implementer is
 expected to confirm the same way before writing the strategy, not facts already dumped from a tree.
 
 ## Go — implemented
@@ -156,37 +158,48 @@ expected to confirm the same way before writing the strategy, not facts already 
   (not yet delimiter-stripped) text since the marker check and the header-skip check are independent
   readings of the same block.
 
-## TypeScript — designed, not implemented
+## TypeScript — implemented
 
-- **Declaration node kinds that produce a symbol:** not yet confirmed against a real parse tree.
-  The design expects `function_declaration`, `method_definition` (inside a `class_declaration`'s body),
-  and `class_declaration`/`interface_declaration` to be the analogous set to Go's and C#'s, but this has
-  not been verified the way the three implemented languages' shapes were.
-- **Docstring association:** `/** ... */` JSDoc block comments as `comment` prev-siblings of the
-  declaration — the same sibling-adjacency shape Go and C# use, not the in-body shape Python uses.
-  A future implementer should expect to reuse `CommentBlockAbove` largely unchanged, once the JSDoc
-  delimiter-stripping rule (`/**`, leading `*` per line, `*/`) is written.
-- **File header:** expected to follow the same leading-block-walk shape as Go and C#: the first
-  non-directive leading comment block, stripped of JSDoc delimiters.
-  No TypeScript-specific directive convention has been designed yet; a future implementer will need to
-  decide what a TypeScript directive block is (a shebang for a `.ts` script, a `// @ts-nocheck` pragma,
-  or a generated-file banner convention such as `// GENERATED FILE`) before this rule can be written for
-  real.
-- **Signature's body-bearing child:** expected to be a `statement_block` field, analogous to Go's and
-  C#'s `"body"` field — not yet confirmed.
-- **`sigend` derivation:** not yet designed.
-  The design intent is `bodyOnSignatureLine = true` by analogy with Go and C#'s block-bodied case
-  (TypeScript's `{` sits on the signature's own last line the same way), but this has not been checked
-  against a real tree.
-- **Package or namespace name:** not designed.
-  TypeScript has no package clause the way Go and C# do; a future implementer should decide whether
-  this returns `""` unconditionally, the way Python does, or reads something else (a `namespace`
-  declaration, an ES module's own path) before implementing `Package`.
-- **`test` and `generated` rules:** the extension map's registered `TestFileByName` case for
-  `"typescript"` already exists (`known == true`; `.test.ts`, `.test.tsx`, `.spec.ts`, `.spec.tsx`
-  suffixes, the jest/vitest defaults) even though no strategy is registered to call it yet.
-  `GeneratedByBanner` has no `"typescript"` case; a future implementer must add one, or Generated
-  returns `known == false` for TypeScript by default, same as Python and Rust.
+- **Grammar:** `.ts`, `.mts` and `.cts` files parse with the TypeScript grammar and `.tsx` files with the TSX grammar.
+  The TSX grammar reads `<T>x` as JSX, so no other extension goes through it.
+- **Declaration node kinds that produce a symbol:** the walk takes the direct statements of the file and of a namespace body,
+  looking through `export_statement` and `ambient_declaration`.
+  `class_declaration`, `abstract_class_declaration`, `interface_declaration`, `enum_declaration`, `type_alias_declaration`
+  and namespaces (`internal_module`, `module`) are types.
+  `function_declaration`, `generator_function_declaration` and `function_signature` are functions,
+  and so is a `variable_declarator` whose value is a function.
+  A file-level `namespace` parses as an `expression_statement` holding an `internal_module`.
+  A class body contributes `method_definition`, `method_signature`, `abstract_method_signature` and `public_field_definition` members,
+  an interface body `method_signature` and `property_signature`, and an enum body its members.
+  The walk descends only into a namespace body, a class body, an interface body and an enum body,
+  so a declaration inside a function or a block is never listed.
+  The grammar has no node kind for accessors: a `get` or `set` is an anonymous token before the member's name,
+  and a constructor is a `method_definition` named `constructor`.
+- **Decorator handling:** a statement's decorators sit inside the statement, so its span opens there.
+  A class member's decorators are siblings before it in the body, so the first of them opens the member's span.
+- **Docstring association:** a `/** */` comment that is the `comment` prev-sibling of the declaration's statement, its first decorator or the member itself,
+  and ends on the line before it or on its first line, is its doc, with the comment delimiters stripped.
+  A plain `/* */` or `//` comment is not a doc.
+  It sits above `export`, `declare` and a decorator, not between them and the declaration.
+  The doc moves the symbol's `start` up to the comment.
+  A later declarator of a statement with several takes no doc.
+- **File header:** the first leading comment block of the root that is not a directive, delimiters stripped.
+  A block is one `/* */` comment or a run of `//` comments on consecutive lines.
+  A directive is a shebang line, a `/// <reference ... />` line, or a comment whose text opens `@ts-`, `eslint-`, `prettier-` or `@jsx`.
+  A directive is skipped, and a run of `//` comments ends at the first block comment, directive or gap.
+- **Signature's body-bearing child:** the declaration's `"body"` field: a class body, an interface body, an enum body,
+  a `statement_block` or a namespace body.
+  For a declarator, field or enum member with a function value it is that function's `"body"`,
+  so the head runs through the parameters, return type and `=>`.
+  A declarator, field or enum member with any other initializer ends its head before the `=`.
+  A declaration with no body, such as an overload, an alias or an ambient function, ends at its own last byte, and the grammar's trailing `;` is cut from its signature.
+- **`sigend` derivation:** the line the head ends on, which is the line of the body's opening token for a body-bearing declaration,
+  and the declaration's own last line for any other.
+- **Package or namespace name:** always `""`, and the package doc answers nothing.
+  A TypeScript file declares no package, and its unit is its path.
+- **`test` rule:** known; a `.test.<ext>` or `.spec.<ext>` file name, the jest and vitest defaults.
+- **`generated` rule:** known; a leading comment before the file's first statement, delimiters stripped, matches `@generated`,
+  or `Code generated` with `DO NOT EDIT`.
 
 ## Rust — designed, not implemented
 
@@ -225,10 +238,10 @@ expected to confirm the same way before writing the strategy, not facts already 
   Rust has no standard generated-file banner convention either; `GeneratedByBanner` is expected to stay
   `known == false` for `"rust"`.
 
-## Adding a sixth language
+## Adding a further language
 
 Confirm every shape above against a real dumped parse tree before writing the strategy — do not infer
 node kinds or field names from a grammar's documentation or from another language's shape.
-The two unimplemented sections above are design intent, not confirmed fact, and the first thing their
+The unimplemented section above is design intent, not confirmed fact, and the first thing its
 eventual implementer must do is replace "expected" and "not yet confirmed" with the same kind of
-concrete node-kind and field-name statements the three implemented sections make.
+concrete node-kind and field-name statements the implemented sections make.

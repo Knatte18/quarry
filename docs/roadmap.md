@@ -77,6 +77,13 @@ The step before the v0.5.0 tag is the round trip over a real checkout:
 `QUARRY_PYTHON_REPO=<checkout> go test ./internal/engine -run TestRoundTrip_PythonCheckout`, over psf/requests at `f361ead047be5cb873174218582f7d8b9fcd9f49`.
 Tag v0.5.0 on main when it passes; when it fails, no tag is cut.
 
+TypeScript is implemented for every verb.
+The step before the v0.6.0 tag is the round trip over a real checkout:
+`QUARRY_TYPESCRIPT_REPO=<checkout> go test -v ./internal/engine -run TestRoundTrip_TypeScriptCheckout`, over excalidraw/excalidraw at `d9c9e1cedb295af1f2357394464c486fd66be23f`.
+The logged TypeScript glyph count is the evidence the run reached the walk.
+The test fails on a lossy TypeScript file whose path the unit alphabet spells, naming its path, and only logs one it cannot spell.
+Tag v0.6.0 on main only when it passes; when it fails, no tag is cut.
+
 ## Small and independent, any time
 
 - Wiki grooming: the completed rewrite tasks' `[done]` entries.
