@@ -80,7 +80,7 @@ var glyphsPreset = []string{"--view", "glyphs", "--depth", "all", "--symbols"}
 // non-empty value; --unit is valid for "name" only, and is required there: a "name" invocation
 // with no --unit is rejected with a usage error naming the missing flag rather than the verb.
 // --lang and --owner are valid for "name" only.
-// --lang accepts "go", "csharp" or "python" and rejects any other value.
+// --lang accepts "go", "csharp", "python" or "typescript" and rejects any other value.
 // Every other
 // verb rejects a flag outside its own scope with a usage error naming the flag and the verb,
 // checked at the point the flag is recognised so that rejection takes precedence over the flag's
@@ -285,8 +285,8 @@ func parseArgs(args []string) (request, error) {
 			if !ok {
 				return request{}, usageError(fmt.Sprintf("%s requires a value", name))
 			}
-			if v != "go" && v != "csharp" && v != "python" {
-				return request{}, usageError(fmt.Sprintf("--lang must be \"go\", \"csharp\" or \"python\", got %q", v))
+			if v != "go" && v != "csharp" && v != "python" && v != "typescript" {
+				return request{}, usageError(fmt.Sprintf("--lang must be \"go\", \"csharp\", \"python\" or \"typescript\", got %q", v))
 			}
 			req.lang = v
 		case "--owner":

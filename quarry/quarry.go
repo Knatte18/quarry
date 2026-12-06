@@ -245,7 +245,7 @@ const (
 	NameReasonInternal = engine.NameReasonInternal
 	// NameReasonOwnerNotAllowed marks a Go declaration that carries an owner.
 	NameReasonOwnerNotAllowed = engine.NameReasonOwnerNotAllowed
-	// NameReasonInvalidContainer marks a C# declaration whose unit or owner is not a valid container.
+	// NameReasonInvalidContainer marks a C#, Python or TypeScript declaration whose unit or owner is not a valid container.
 	// It also marks a head that mints an id outside the requested one.
 	NameReasonInvalidContainer = engine.NameReasonInvalidContainer
 )

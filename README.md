@@ -2,7 +2,7 @@
 
 Quarry is being rewritten around one identifier — the glyph — and four
 queries: `toc`, `resolve`, `expand`, `name`. Extraction is tree-sitter only,
-and covers Go, C# and Python.
+and covers Go, C#, Python and TypeScript.
 
 The rewrite is specified in two documents:
 

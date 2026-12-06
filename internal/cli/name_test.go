@@ -110,27 +110,43 @@ func TestRunName_MultiLineHead(t *testing.T) {
 	}
 }
 
-// TestRunName_PythonLang runs a Python method head through Run under --lang python and --owner.
-// The maker's table test covers the Python rules; this row pins that the flag reaches it.
-func TestRunName_PythonLang(t *testing.T) {
+// TestRunName_LangFlag runs a method head through Run under --lang and --owner, once per language the flag selects.
+// The maker's table tests cover each language's rules; these rows pin that the flag reaches them.
+func TestRunName_LangFlag(t *testing.T) {
 	t.Parallel()
-	code, stdout, stderr := runCLI([]string{"name", "--lang", "python", "--unit", "app.shapes", "--owner", "Widget", "def draw(self)"})
-	if code != exitOK {
-		t.Fatalf("code = %d, stdout = %q, stderr = %q; want %d", code, stdout, stderr, exitOK)
+	tests := []struct {
+		name   string
+		lang   string
+		unit   string
+		owner  string
+		decl   string
+		wantID string
+	}{
+		{"Python", "python", "app.shapes", "Widget", "def draw(self)", "app.shapes#Widget.draw"},
+		{"TypeScript", "typescript", "src/a.ts", "Cart", "add(x: number): void", "src/a.ts#Cart.add"},
 	}
-	var result quarry.NameResult
-	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
-		t.Fatalf("json.Unmarshal(%q): %v", stdout, err)
-	}
-	if result.ID != "app.shapes#Widget.draw" || result.Kind != "method" {
-		t.Errorf("name result = %+v; want id app.shapes#Widget.draw and kind method", result)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			code, stdout, stderr := runCLI([]string{"name", "--lang", tt.lang, "--unit", tt.unit, "--owner", tt.owner, tt.decl})
+			if code != exitOK {
+				t.Fatalf("code = %d, stdout = %q, stderr = %q; want %d", code, stdout, stderr, exitOK)
+			}
+			var result quarry.NameResult
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("json.Unmarshal(%q): %v", stdout, err)
+			}
+			if result.ID != tt.wantID || result.Kind != "method" {
+				t.Errorf("name result = %+v; want id %s and kind method", result, tt.wantID)
+			}
+		})
 	}
 }
 
 // TestUsageText_NameVerb pins that usageText carries the name verb's usage line, the --unit flags
 // row, and the --root not-valid-for-name marker, and remains ASCII only.
 func TestUsageText_NameVerb(t *testing.T) {
-	if !strings.Contains(usageText, "quarry name <declaration> --unit <unit> [--lang go|csharp|python] [--owner <chain>] [--text]") {
+	if !strings.Contains(usageText, "quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript] [--owner <chain>] [--text]") {
 		t.Errorf("usageText = %q; want the name usage line", usageText)
 	}
 	if !strings.Contains(usageText, "--unit <unit>") {

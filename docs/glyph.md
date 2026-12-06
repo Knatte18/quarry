@@ -8,10 +8,11 @@ stone, which is where quarry's names come from.
 This document is the contract. `docs/rewrite-plan.md` says how quarry implements it; Loomyard's plan
 format adopts it for card targets. Anything not stated here is not part of the contract.
 
-Go, C# and Python are implemented, for every verb.
+Go, C#, Python and TypeScript are implemented, for every verb.
 Python reads `.py` files only; `.pyi` stubs are not read.
+TypeScript reads `.ts`, `.mts`, `.cts` and `.tsx` files, declaration files such as `env.d.ts` included.
 
-## 1. One form, three alphabets
+## 1. One form, four alphabets
 
 ```
 glyph = unit "#" member
@@ -44,6 +45,8 @@ Glyphs are case-sensitive and each symbol has exactly one glyph. No short form, 
 | `internal/reedengine/render#` | Go | the package `internal/reedengine/render` itself |
 | `internal/reedengine/render/focus.go#` | Go | the file `internal/reedengine/render/focus.go` itself |
 | `loomyard.engine.layout#Beta.Inner.handle` | Python | method on class `Inner` nested in `Beta`, module `loomyard/engine/layout.py` |
+| `src/app/cart.ts#Cart.add` | TypeScript | method `add` on class `Cart`, file `src/app/cart.ts` |
+| `src/app/cart.ts#` | TypeScript | the file `src/app/cart.ts` itself |
 | `Loomyard.Engine.Layout#Renderer.Draw(int)` | C# | the `Draw` overload taking one `int` |
 | `Loomyard.Engine.Layout#Renderer.Title` | C# | property `Title` |
 
@@ -54,8 +57,10 @@ Glyphs are case-sensitive and each symbol has exactly one glyph. No short form, 
 | Go | the package directory | its path relative to the repository root: `internal/logger`, `cmd/lyx`. For a single-module repository this is the import path without the module prefix, which is what `go doc` accepts |
 | Python | the module | its dotted path from the source root, which is what `__module__` holds: `loomyard.engine.layout`; a package's own `__init__.py` symbols use the package: `loomyard.engine` |
 | C# | the namespace | as declared: `Loomyard.Engine.Layout` |
+| TypeScript | the file | its path relative to the repository root, extension included: `src/app/cart.ts` |
 
-Unique by construction in each language: two Go directories cannot share a path, two Python
+Unique by construction in each language: two Go directories cannot share a path, two TypeScript
+files cannot share a path, two Python
 modules cannot share a dotted path, and C# types are unique within a namespace by the compiler's
 rules. Nothing is enforced by quarry and nothing depends on a repository's naming discipline.
 The C# guarantee is per assembly, not per repository: a repository holding several assemblies can
@@ -93,6 +98,15 @@ Unit corner cases:
 - **C#, no directory rule.** C# does not tie a namespace to a directory, so a namespace may span
   directories and a directory may hold several. The unit comes from the declarations in the
   source, never from the path.
+- **TypeScript, the unit is the path.** The unit is the file's repository-relative path with its extension,
+  which is `.ts`, `.mts`, `.cts` or `.tsx` in lower case: `src/app/cart.ts`.
+  `index.ts` is a unit of its own, never its directory's, and `foo.ts` and `foo.d.ts` are two units.
+  Every segment follows the Go unit rules, and the last must end in one of the four extensions:
+  `src/cart#Cart` and `src/cart.TS#Cart` are rejected.
+  A file whose path the alphabet cannot spell, such as one with a space in a segment or an upper-case extension,
+  gets no glyphs and its record is lossy; its path self glyph, spelled by the Go unit alphabet, still addresses it.
+  A file counts when it is regular, no symlink is on its path and the ignore set does not match it.
+  TypeScript files take no part in the vote that picks a Go package for a directory.
 
 In the self form (§3) the left half is the thing's own repository-relative path or unit name,
 whichever the language spells, and what a trailing `#` means differs per language:
@@ -102,10 +116,13 @@ whichever the language spells, and what a trailing `#` means differs per languag
 | Go | a package directory or a file, both spelled as their repository-relative path — Go's unit already is one |
 | Python | the module or package itself, which is the file; Python has no separate file self glyph |
 | C# | the namespace itself; the C# alphabet has no file-level unit, so it has no file self glyph |
+| TypeScript | the file itself, which is the unit; the Go alphabet spells the same string as the path self glyph of that file |
 
 A `.cs` file is still addressable as a whole: its path self glyph, such as `Norce.Models/Foo.cs#`,
 is spelled by the Go unit alphabet, which spells any repository-relative path. The C# alphabet
 itself never produces it.
+A TypeScript file's self glyph, `src/app/cart.ts#`, is spelled by the TypeScript alphabet,
+and the Go alphabet spells the same string as that file's path self glyph (§5).
 
 The external test unit's self glyph is well-formed and parses like any other. It always resolves
 `not_found`, with the unit reported as found: the pseudo-unit, `internal/logger_test`, has no
@@ -130,14 +147,15 @@ changing:
 The member is the symbol's own name, preceded by the names of the types that enclose it, outermost
 first, joined with `.`.
 
-An empty member is the self form (§1), in every alphabet: that much is shared. For Go, and only for
-Go, removing the trailing `#` yields the plain repository-relative path in both directions with no
-other conversion — this holds only because Go's unit is itself spelled as a repository-relative
+An empty member is the self form (§1), in every alphabet: that much is shared. For Go and TypeScript,
+and only for them, removing the trailing `#` yields the plain repository-relative path in both directions with no
+other conversion — this holds only because their unit is itself spelled as a repository-relative
 path (§2). It does not hold unscoped: a Python dotted module and a C# namespace are not
 repository-relative paths, so stripping the trailing `#` from a Python or C# self glyph does not
 yield one. This direction is exposed as `UnitPath()` on the parsed `Glyph`, which answers the path
 from the unit half and reports whether the glyph's alphabet spells units as paths at all, so no
 consumer performs the strip itself.
+A TypeScript glyph's path is the file, where a Go glyph's is a directory.
 
 **Go.** `Name` for a package-level `func`, `type`, `const` or `var`; `Type.Name` for a method or an
 interface method. The receiver type is half the key — `dualHandler.Handle` and
@@ -163,6 +181,18 @@ A `def` named `N` decorated `@N.<attr>`, such as `@N.setter` or `@N.deleter`, af
 so a property and its accessors resolve `multipart`.
 Both rules read the decorator's spelling only: a user decorator named `overload` hides its `def`, and `@N.register` on a `def` named `N` makes a part.
 Any other redefinition of a name in one scope, such as the two branches of an `if`, is `ambiguous`.
+
+**TypeScript.** `Name` for a `class`, `interface`, `type`, `enum`, `namespace`, `function` or a `const`, `let` or `var` declarator
+at the top of a file or in a namespace body, with `export` and `declare` looked through.
+`Owner.Name` for a member of a class, an interface or an enum: `src/a.ts#Cart.add`.
+The owner chain runs outermost first through namespaces, classes, interfaces and enums.
+A dotted `namespace A.B` is two symbols, `A` and `A.B`, each spanning the whole statement: `src/a.ts#A.B` is the inner one.
+Every unit segment follows §2 and every member component is an identifier:
+a letter, `$` or `_`, then letters, digits, `$` and `_`.
+Reserved words are identifiers, since TypeScript admits them as member names: `src/a.ts#Store.default`, `src/a.ts#$store`.
+No parentheses: overloads are one runtime symbol, so a glyph never carries a parameter list or type parameters,
+and `src/a.ts#Cart.add(number)` and `src/a.ts#Cart.2d` are rejected.
+Declarations TypeScript merges into one symbol share one glyph and resolve `multipart` (§5).
 
 **C#.** `Type.Name` for members, nested types chain, `Outer.Inner.Name`. **A method, constructor,
 finalizer, operator or indexer always carries its parameter types**, in parentheses (brackets for an
@@ -237,10 +267,20 @@ Which declarations get a glyph:
 |---|---|---|
 | Go | package-level `func`, `type`, `const`, `var`; methods; interface methods | struct fields, local declarations |
 | Python | `class`, `def` and `async def` at module level, in a class and in a def, nested defs included, through compound-statement blocks | assignments, class-level attributes, lambdas, comprehensions, `type` statements, overload stubs |
+| TypeScript | `class`, `interface`, `type`, `enum`, `namespace` and `module` named by an identifier or a dotted name, functions and function signatures, and `const`, `let` and `var` declarators named by an identifier, at the top of a file or in a namespace body; methods, constructors, accessors and fields of a class, method and property signatures of an interface, and enum members, named by an identifier | declarations inside function bodies and non-namespace blocks, destructuring declarators, class and object expression members, object-literal type members, call, construct and index signatures, constructor parameter properties, private-name, computed, string and numeric member names, an anonymous `export default`, and `declare module "x"` and `declare global` blocks |
 | C# | types at any nesting depth (class, struct, interface, enum, record, record struct, delegate); methods, finalizers, instance, static and primary constructors, properties and a record's positional parameters, fields (one per declarator), constants and enum members, events, indexers, operators and conversion operators | locals, lambdas, local functions, accessors, members of a C# 14 `extension` block, a class or struct primary constructor's parameters, and any member declared in a namespace body or the compilation unit outside a type |
 
 A Python glyph's kind is `type` for a class, `method` for a def in a class body and `function` for any other def.
 A span starts at the first decorator.
+
+A TypeScript glyph's kind is `type` for a class, interface, type alias, enum and namespace, and `function` for a function,
+a function signature, and a declarator whose value is a function expression or an arrow function.
+A class or interface method is `method`, a class `constructor` is `constructor`,
+and a `get` or `set` accessor and an interface property signature are `property`.
+A class field is `field`.
+Any other declarator is `const` for `const` and `var` for `let` and `var`, and an enum member is `const`.
+A span starts at the first decorator, or at the `export` or `declare` keyword, and a later declarator of one statement starts at its own name.
+A `/** */` comment directly above the span is the symbol's doc and moves its start up to the comment.
 
 A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`, `const`, `event`,
 `indexer` or `operator`; Go never emits the last five of those words. A record's positional
@@ -290,11 +330,27 @@ It parses only the files whose unit a target names, each at most once, and keeps
 A call with no Python target lists nothing.
 A Python unit is found when some file mints it; a module and a package, `a/b.py` beside `a/b/__init__.py`, can both mint `a.b`.
 
+A TypeScript glyph needs no listing, because its unit is the file's path: a lookup parses the one named file and nothing else.
+It is answered in every repository, whether or not the repository holds TypeScript files.
+A unit is found when its file counts (§2); a gitignored file, or one behind a symlink, answers `not_found` with `unit: not_found`.
+
+TypeScript merges the declarations of one name in one file into one symbol in these forms, and the glyph resolves `multipart`:
+
+- overloads with at most one implementation, and a `get` and a `set` accessor;
+- several declarations of one interface, namespace or enum;
+- a class, a function or an enum merged with namespaces, and a class merged with interfaces;
+- an interface or a type alias merged with namespaces;
+- a `const`, `let` or `var` declarator beside a type alias or an interface;
+- members declared in several parts of a merged interface, or in both a class and an interface merged with it.
+
+Any other set of several matches, such as two implementations of one function, is `ambiguous`.
+A member of an owner that is declared several times without merging is not a part.
+
 | status | meaning |
 |---|---|
 | `found` | exactly one declaration |
-| `multipart` | one symbol the language lets be declared in several places: Go `init`, a C# `partial` type or partial method, a Python property and its accessors. Every part is returned. For C# it applies when every match carries the `partial` modifier and all are of one kind; for Python when the matches are one first declaration and its `@N.<attr>` parts (§3) |
-| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one scope or in both files minting one unit, or a match in several alphabets (below). The candidates are returned, with their files; nothing is chosen |
+| `multipart` | one symbol the language lets be declared in several places: Go `init`, a C# `partial` type or partial method, a Python property and its accessors. Every part is returned. For C# it applies when every match carries the `partial` modifier and all are of one kind; for Python when the matches are one first declaration and its `@N.<attr>` parts (§3); for TypeScript when the matches are one first declaration and the declarations merged with it (below) |
+| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one scope or in both files minting one unit, a TypeScript name declared several times without merging, or a match in several alphabets (below). The candidates are returned, with their files; nothing is chosen |
 | `not_found` | no declaration matches. A C# method glyph without parentheses is `not_found`, not "all overloads". The answer also says whether the unit exists: `unit: found` when the directory, module or namespace is there and only the member is missing, `unit: not_found` otherwise. A Create card needs the first; a misspelled unit gives the second |
 
 C# parameters are part of the match. A glyph without parentheses matches only a declaration that
@@ -311,7 +367,7 @@ Resolution never guesses. There is no fuzzy matching, no case folding, no "did y
 that does not resolve is `not_found`; a caller that wants to see what exists asks `toc` or
 `expand`.
 
-In a repository with more than one language the glyph is tried against every alphabet that parses it, Go, C# and Python, and each accepting alphabet answers on its own.
+In a repository with more than one language the glyph is tried against every alphabet that parses it, Go, C#, Python and TypeScript, and each accepting alphabet answers on its own.
 A Go unit that is a single path segment can spell the same string as a C# namespace: the directory `Norce.Models` and the namespace `Norce.Models` both give `Norce.Models#Foo`.
 A Python module can spell it too.
 If one alphabet matches, its answer stands, exactly as it would in a repository of one language.
@@ -333,7 +389,19 @@ Two bounds follow.
 In a repository holding `.py` files, a target only Python spells answers `not_found` where it would be rejected without them.
 In a repository with no `.py` file, a Create of the first Python module whose glyph only Python spells is rejected until a `.py` file exists.
 
-A target that no alphabet parses is rejected with one parse error; Python adds no reason of its own.
+A unit holding a `/` is parsed by both Go and TypeScript, so `src/cart.ts#Cart` is also read as a member of the Go directory `src/cart.ts`.
+No such directory exists, and TypeScript's answer stands.
+A root-level unit such as `cart.ts` is also a valid C# namespace and Python module, so `cart.ts#Cart` beside a C# namespace `cart.ts` is `ambiguous`,
+with each candidate's `language`.
+The TypeScript self glyph `src/cart.ts#` and the Go path self glyph of the same file are one file:
+when the Go alphabet lists exactly that file, the TypeScript answer drops out, so the file answers once.
+
+A target only the TypeScript alphabet parses, such as `src/a.ts#$store` or `internal/x.ts#A.B.C`, is answered by TypeScript alone in every repository,
+so it can be `not_found` with `unit: not_found`, where it would be rejected without TypeScript.
+When Python and TypeScript are the only alphabets that parse a target and no `.py` file counts, Python's answer is dropped:
+`cart.ts#Store.default` answers `not_found` from TypeScript alone.
+
+A target that no alphabet parses is rejected with one parse error; Python and TypeScript add no reason of their own.
 It is C#'s when the unit half is a valid C# unit and the member holds a character outside Go's member alphabet (`(`, `[`, `<`, `~`, `@` or a space), so `Foo.Bar#Draw(Int32)` is told its canonical spelling.
 It is Go's otherwise, so `a/b#Draw(int)` keeps Go's reason.
 
@@ -372,6 +440,21 @@ It answers `invalid_container` for a unit that is not a Python unit, for an owne
 and when the minted owner chain differs from the requested one.
 Bound: an owner is always shelled as a class, so a def whose owner is a def is predicted kind `method` where extraction says `function`; the id is exact.
 
+`name --lang typescript` takes a unit that parses as a TypeScript unit, an owner chain and a head, and reads no repository.
+It completes the head by appending ` {}`, and failing that `;`, taking the first completion that parses without error.
+A completion goes ahead of a `//` comment on the head's last line.
+It shells the completed head in its owners: each owner but the innermost as `namespace <owner> { }`.
+The innermost is tried as `class <owner> { }` first, and as `namespace <owner> { }` when the class shell yields a parse error or no glyphed declaration.
+A `.tsx` unit parses with the TSX grammar, any other with the TypeScript grammar.
+It answers `invalid_container` for a unit that is not a TypeScript unit, for an owner component that is not an identifier,
+and when the minted owner chain differs from the requested one once the components a dotted `namespace` or `module` head's name holds before its last are dropped from the chain's end;
+`no_declaration` when no shell yields a glyphed declaration.
+Owner `Cart`, head `add(x: number): void` and unit `src/a.ts` give `src/a.ts#Cart.add`, kind `method`;
+head `namespace A.B` with no owner gives `src/a.ts#A.B`, kind `type`.
+Bound: an owner is shelled as a class or a namespace, never an interface or an enum,
+so a property head under an interface owner is predicted `field` where extraction says `property`,
+and a member head under an enum owner is predicted `field` where extraction says `const`; the id is exact.
+
 A `#` in any path segment is an explicit error at both verbs — `toc` and `resolve` alike reject it,
 never reclassifying the target as the other kind. This sits beside an asymmetry that is not a
 contradiction: the contract above governs what a caller may *name*, while the walk's own
@@ -387,6 +470,16 @@ a `.` segment is rejected as a dot segment. `toc` on the root remains the way to
 A Python class's members include the defs nested in its methods.
 A C# type's head is its declaration through its base list and constraints, a strict subset of its span.
 A C# `partial` type resolves `multipart`, and its `expand` answers `parts`, one head per part, instead of `head`, with the members of every part sorted by file and line.
+A TypeScript declaration's head runs from its first decorator or keyword through its signature, up to its body:
+the type parameters, parameters, return type and heritage clauses, a type alias's type, and a field's or property's type annotation.
+For a declarator whose value is an arrow function or a function expression it runs through that function's parameters, return type and `=>`.
+A head never includes an initializer that is not a function:
+a non-function declarator's head runs through its type annotation, or through its name when it has none,
+an enum member's head is its name, and a field's head ends after its type annotation, or after its name when it has none.
+A later declarator's head opens with its statement's `export`, `declare` and `const`, `let` or `var` keywords, then its own text from its name:
+the second declarator of `export const a = 1, y = (a: number) => a` has the head `export const y = (a: number) =>`.
+A TypeScript `multipart` type, such as a class merged with a namespace, answers `parts` in the same way as C#.
+The set may also hold a part that is not a type, such as a function beside its namespace, whose head is its signature lines.
 
 `enclose` and `delta` read every implemented language.
 A `.py` file is enclosed on the working tree and at a revision, with §2's unit computed from that source's `__init__.py` listing.
@@ -401,6 +494,17 @@ Two bounds follow.
 `delta` reports the symbols of changed files only, so an added or removed `__init__.py` that changes the units of untouched files reports no change for them.
 Renaming a def or class changes the owner chain of every symbol nested in it, and neither tier pairs symbols whose owner chains differ,
 so each nested symbol reports a delete and a create.
+
+A `.ts`, `.mts`, `.cts` or `.tsx` file is enclosed on the working tree and at a revision.
+A line inside nested glyphed declarations answers the innermost one, and a decorator line answers its decorated declaration.
+A line outside every glyphed declaration answers `not_found`, with the file's path self glyph, such as `src/a.ts#`, as `unit`
+when the Go unit alphabet spells the path, and with no `unit` when it does not.
+`delta` takes each TypeScript entry's unit from its path on each side, with no listing,
+and ignores a unit the caller supplies for it, as for a `.cs` entry.
+A side is lossy when its record would be: a parse error, a path the unit alphabet cannot spell, or an id that does not parse.
+Its exact rename tier substitutes the identifier, and its evidence tier pairs symbols with the same unit, owner chain and kind and a different name.
+A renamed or moved file changes its unit, so its symbols report deletes and creates, never renames.
+Renaming an owner changes the owner chain of every symbol in it, so each reports a delete and a create.
 
 A `.cs` file is enclosed on the working tree and at a revision like a Go file, and a line outside every member answers `not_found` with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` extracts a `.cs` file's symbols with their own namespaces as units, so a unit the caller supplies for a `.cs` entry is ignored, and a side holding a declaration that got no glyph is reported lossy.
@@ -422,7 +526,7 @@ Measured cost (Loomyard, 4-core WSL2, in-process, source read fresh every time):
   here, and it is never optional: the canonical form keeps it, so a self glyph is never printed or
   accepted with it stripped.
 - In Go: package `github.com/Knatte18/quarry/glyph` — pure Go, no cgo, no dependencies, so that
-  any program can import it without the engine. `type Language`, with `Go`, `CSharp` and `Python`;
+  any program can import it without the engine. `type Language`, with `Go`, `CSharp`, `Python` and `TypeScript`;
   `type Glyph struct { Lang Language; Unit string; Owner []string; Name string; Params []string }`,
   where `Params` is nil for a glyph without parentheses and non-nil, possibly empty, for one with;
   `Parse(lang Language, s string) (Glyph, error)`; `Glyph.String()`;

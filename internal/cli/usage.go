@@ -28,7 +28,7 @@ usage:
   quarry enclose (<location>... | --stdin) [--rev <rev>] [--root <path>]
     a location is path:line, path:line-line or path:line:col; its path is relative to the
     repository root, not the working directory
-  quarry name <declaration> --unit <unit> [--lang go|csharp|python] [--owner <chain>] [--text]
+  quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript] [--owner <chain>] [--text]
 
 flags:
   --view <name>     toc only: "full" (default), the complete answer, or "glyphs", the flat
@@ -43,10 +43,10 @@ flags:
   --text            emit the lossless text view instead of JSON, not valid for enclose
   --root <path>     use <path> as the repository root instead of discovering one, not valid for name
   --unit <unit>     name only: the glyph unit the declaration will belong to
-  --lang <name>     name only: "go" (default), "csharp" or "python", the language the declaration
-                    is written in
-  --owner <chain>   name only: the dotted owner chain of a C# member or a Python def or class,
-                    such as Outer.Box<> or Outer.Inner
+  --lang <name>     name only: "go" (default), "csharp", "python" or "typescript", the language
+                    the declaration is written in
+  --owner <chain>   name only: the dotted owner chain of a C# member, a Python def or class, or a
+                    TypeScript member, such as Outer.Box<>, Outer.Inner or Shop.Cart
   -h, --help        print this text and exit 0
 
   quarry glyphs <target> is quarry toc --view glyphs --depth all --symbols <target>. The expansion

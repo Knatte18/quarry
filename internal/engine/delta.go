@@ -64,6 +64,7 @@ type symbolKey struct {
 // A Python file follows the same rule with the Python alphabet.
 // An empty unit, or one glyph.Parse cannot spell as a Python unit, contributes no occurrences.
 // Such a side is also lossy, since a Python file with no unit has every id dropped.
+// A TypeScript file follows the Python rule, its unit being "" when the TypeScript alphabet cannot spell its path.
 //
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
 // A declaration the strategy dropped leaves the side lossy, since the symbol table is then known to be incomplete.
@@ -82,11 +83,13 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 		spellable = r.unitSpellable(unit)
 	case string(glyph.Python):
 		spellable = pythonUnitSpellable(unit)
+	case string(glyph.TypeScript):
+		spellable = unit != ""
 	}
 	err := treesitter.WithTree(grammarFor(lang, path), src, func(root *ts.Node, partial bool) error {
 		lossy = partial
 		if !spellable {
-			lossy = lossy || lang == string(glyph.Python)
+			lossy = lossy || lang == string(glyph.Python) || lang == string(glyph.TypeScript)
 			return nil
 		}
 		symbols, dropped := strategy.Symbols(unit, root, src)
@@ -130,6 +133,9 @@ func pythonUnitSpellable(unit string) bool {
 // An extension resolving to no registered Strategy gives DispositionUnsupported: no occurrences,
 // and this is not an error.
 //
+// A TypeScript entry's unit on both sides is its path, whatever units the entry carries,
+// so a renamed or moved file reports its symbols deleted and created, never renamed.
+//
 // Otherwise the sides that exist are extracted. A nil before with a non-nil after is
 // DispositionAdded, the reverse is DispositionRemoved, and two non-nil sides is DispositionChanged.
 // A failure to extract either side — invalid UTF-8, or the parse seam itself failing — sets
@@ -163,8 +169,13 @@ func (r *Repo) deltaEntryFiles(entry DeltaEntry) (DeltaFile, []occurrence, []occ
 		disposition = DispositionRemoved
 	}
 
-	beforeOccs, beforeLossy, beforeErr := r.extractSide(strategy, lang, entry.Path, entry.BeforeUnit, entry.Before, "before")
-	afterOccs, afterLossy, afterErr := r.extractSide(strategy, lang, entry.Path, entry.AfterUnit, entry.After, "after")
+	beforeUnit, afterUnit := entry.BeforeUnit, entry.AfterUnit
+	if lang == string(glyph.TypeScript) {
+		beforeUnit, _ = TypeScriptUnit(entry.Path)
+		afterUnit = beforeUnit
+	}
+	beforeOccs, beforeLossy, beforeErr := r.extractSide(strategy, lang, entry.Path, beforeUnit, entry.Before, "before")
+	afterOccs, afterLossy, afterErr := r.extractSide(strategy, lang, entry.Path, afterUnit, entry.After, "after")
 	if beforeErr != "" || afterErr != "" {
 		msg := beforeErr
 		switch {
@@ -410,7 +421,7 @@ func renameStructural13(d, c sideSymbol) bool {
 }
 
 // exactRenameName returns the name the exact tier substitutes for sym when comparing token streams, and whether sym can be an exact-tier rename endpoint at all.
-// A Go or Python name is its own substitution name.
+// A Go, Python or TypeScript name is its own substitution name.
 // A C# name loses its arity suffix, so Draw<> substitutes as Draw, the identifier the grammar's tokens carry.
 // A C# operator, conversion operator, indexer, finalizer or static constructor is not named by any identifier token, so it reports false.
 func exactRenameName(sym Symbol) (name string, ok bool) {

@@ -54,8 +54,9 @@ type DeltaEntry struct {
 	// BeforeUnit is the file's glyph unit on the before side: a Go directory unit or a Python dotted module path.
 	// A .py entry whose unit is empty or unspellable contributes no symbols from that side and marks it lossy.
 	// A .cs entry ignores it: each C# symbol's unit is the namespace its declaration sits in.
+	// A .ts, .mts, .cts or .tsx entry ignores it too: its unit on both sides is its path.
 	BeforeUnit string `json:"-"`
-	// AfterUnit is the file's glyph unit on the after side, ignored for a .cs entry like BeforeUnit.
+	// AfterUnit is the file's glyph unit on the after side, ignored for a .cs or TypeScript entry like BeforeUnit.
 	AfterUnit string `json:"-"`
 	// Refusal, when non-empty, means the layer that assembled the batch already decided this entry
 	// cannot be extracted: the core skips it entirely and emits DispositionError with Refusal as the
