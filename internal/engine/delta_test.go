@@ -530,6 +530,71 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 		}
 	})
 
+	t.Run("TypeScript", func(t *testing.T) {
+		const cart = "export class Cart {\n  add(x: number): number {\n    return x + 1;\n  }\n}\n"
+
+		t.Run("RenamedMethodIsExactTier", func(t *testing.T) {
+			renamed := "export class Cart {\n  plus(x: number): number {\n    return x + 1;\n  }\n}\n"
+			ans := mustDelta(t, []DeltaEntry{{Path: "src/cart.ts", Before: []byte(cart), After: []byte(renamed)}})
+			if !renamedContains(ans.Renamed, "src/cart.ts#Cart.add", "src/cart.ts#Cart.plus") {
+				t.Errorf("Renamed = %+v; want src/cart.ts#Cart.add renamed to src/cart.ts#Cart.plus", ans.Renamed)
+			}
+			if len(ans.Created) != 0 || len(ans.Deleted) != 0 {
+				t.Errorf("Created = %+v, Deleted = %+v; want both empty after the exact-tier pair", ans.Created, ans.Deleted)
+			}
+		})
+
+		t.Run("RenamedFileDeletesAndCreates", func(t *testing.T) {
+			ans := mustDelta(t, []DeltaEntry{
+				{Path: "src/cart.ts", Before: []byte(cart)},
+				{Path: "src/basket.ts", After: []byte(cart)},
+			})
+			if !containsID(ans.Deleted, "src/cart.ts#Cart.add") || !containsID(ans.Created, "src/basket.ts#Cart.add") {
+				t.Errorf("Deleted = %+v, Created = %+v; want src/cart.ts#Cart.add deleted and src/basket.ts#Cart.add created",
+					ans.Deleted, ans.Created)
+			}
+			if len(ans.Renamed) != 0 || len(ans.RenameCandidates) != 0 || len(ans.Modified) != 0 {
+				t.Errorf("Renamed = %+v, RenameCandidates = %+v, Modified = %+v; want none across a unit change",
+					ans.Renamed, ans.RenameCandidates, ans.Modified)
+			}
+		})
+
+		t.Run("SideUnits", func(t *testing.T) {
+			tests := []struct {
+				name      string
+				path      string
+				unit      string
+				src       string
+				checkIDs  bool
+				wantIDs   []string
+				wantLossy bool
+			}{
+				{"SuppliedUnitIgnored", "src/cart.ts", "bogus", cart, true, []string{"src/cart.ts#Cart", "src/cart.ts#Cart.add"}, false},
+				{"ParseErrorLeavesSideLossy", "src/cart.ts", "", "export class Cart {\n  add(x: number {\n}\n", false, nil, true},
+				{"UnspellablePathContributesNothing", "src/my cart.ts", "", cart, true, nil, true},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					ans := mustDelta(t, []DeltaEntry{{Path: tt.path, After: []byte(tt.src), AfterUnit: tt.unit}})
+					f := ans.Files[0]
+					if f.Disposition != DispositionAdded || f.LossyAfter != tt.wantLossy {
+						t.Errorf("Files[0] = %+v; want added with LossyAfter %v", f, tt.wantLossy)
+					}
+					if !tt.checkIDs {
+						return
+					}
+					var ids []string
+					for _, sym := range ans.Created {
+						ids = append(ids, sym.ID)
+					}
+					if !slices.Equal(ids, tt.wantIDs) {
+						t.Errorf("Created ids = %v; want %v", ids, tt.wantIDs)
+					}
+				})
+			}
+		})
+	})
+
 	t.Run("CSharp_DroppedDeclarationLeavesSideLossy", func(t *testing.T) {
 		src := "namespace N\n{\n    public class Café { }\n    public class Fine { }\n}\n"
 		ans := mustDelta(t, []DeltaEntry{{Path: "a.cs", After: []byte(src)}})
