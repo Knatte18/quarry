@@ -174,7 +174,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 
 // expandIn answers g, the parse of the target under one alphabet, and returns the alphabet's raw match set beside the answer.
 // A Go unit is read through its directories and a C# unit through the call's namespace scan.
-// A Python unit is read through the call's .py listing.
+// A Python unit is read through the call's .py listing, and a TypeScript unit through the one file it names.
 // The match set is returned even alongside a *NotATypeError, so a caller merging alphabets can offer it as candidates.
 //
 // The matches are g's owner chain, name and parameters read through matchesFor.
@@ -188,14 +188,16 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 //  3. The kind gate: when no match is KindType, whatever the count, it returns the zero ExpandAnswer and a *NotATypeError
 //     carrying the glyph's string form and the kind of the first match in file-then-line order.
 //     This gives the several-declaration Go "init" glyph a defined answer, and a single non-type match too.
-//  4. StatusMultipart with every match a type: Status is StatusMultipart,
-//     Parts holds every part's head, and Members holds the members of all parts. There is no Head.
+//  4. StatusMultipart with every match a type, or any TypeScript multipart set holding a type:
+//     Status is StatusMultipart, Parts holds every part's head, and Members holds the members of all parts. There is no Head.
 //     A Python multipart set yields Parts only when every match is a type.
+//     A TypeScript part that is not a type, such as a function merged with a namespace, has its signature lines as its head.
 //  5. Any other status than StatusFound with a type in the set: Status is StatusAmbiguous and Candidates is the match set.
-//     This covers build-tag duplicates and a mixed set naming a type and something else, where choosing would be a silent pick.
+//     This covers build-tag duplicates and, outside TypeScript, a mixed set naming a type and something else, where choosing would be a silent pick.
 //  6. StatusFound with a type: Status is StatusFound, with the head and members below.
 //
 // A head is the matched type's own Symbol, copied by value, with Start and End substituted from HeadStart and HeadEnd.
+// A TypeScript part that is not a type takes Start and SigEnd instead, as it has no head span.
 // Every other field is the symbol's own, because one symbol entry is what toc, resolve and expand all return for a symbol.
 // A type whose HeadStart is 0 is an invariant violation in the walk, reported as a plain error naming the glyph;
 // a silent fallback to Start and End would hide it behind an answer that happens to be right for Go.
@@ -209,6 +211,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 // For a nested C# type it selects the nested type's members and never those of a top-level type of the same name,
 // and it includes an explicit interface implementation whose minted chain passes through the target's chain.
 // For a Python class it selects its methods and nested classes and the defs nested in them.
+// For a TypeScript symbol of several parts it selects the members of every part.
 // The unit's symbols are ordered by file then start line and the filter preserves that order.
 // Members is nil when nothing matches, so a type with no members is found with a head and nothing else.
 // Only the glyph's own unit is searched: the Go external test unit is a different unit and cannot declare members of this unit's types.
@@ -248,18 +251,23 @@ func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, err
 	if !hasType {
 		return ExpandAnswer{}, matches, &NotATypeError{ID: id, Kind: matches[0].Kind}
 	}
-	if status != StatusFound && (status != StatusMultipart || !allKindType(matches)) {
+	if status != StatusFound && (status != StatusMultipart || !(allKindType(matches) || g.Lang == glyph.TypeScript)) {
 		return ExpandAnswer{ID: id, Status: StatusAmbiguous, Candidates: matches}, matches, nil
 	}
 
 	heads := make([]Symbol, 0, len(matches))
 	for _, match := range matches {
-		if match.HeadStart == 0 {
-			return ExpandAnswer{}, matches, fmt.Errorf("engine: expand %s: type symbol carries no head span", id)
-		}
 		head := match
-		head.Start = match.HeadStart
-		head.End = match.HeadEnd
+		if match.Kind == KindType {
+			if match.HeadStart == 0 {
+				return ExpandAnswer{}, matches, fmt.Errorf("engine: expand %s: type symbol carries no head span", id)
+			}
+			head.Start = match.HeadStart
+			head.End = match.HeadEnd
+		} else {
+			head.Start = match.Start
+			head.End = match.SigEnd
+		}
 		heads = append(heads, head)
 	}
 

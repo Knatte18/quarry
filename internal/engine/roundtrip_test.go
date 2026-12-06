@@ -164,7 +164,7 @@ func tupleSetDiff(want, got []spanTuple) (missing, extra []spanTuple) {
 // A Go unit is looked up through symbolsOfUnit as above.
 // A C# unit is looked up through one scanCSharp result shared by every C# unit, built on first need.
 // A Python unit is looked up through the Python unit lookup over one listPython result, built the same way.
-// A TypeScript unit is its file, looked up through that file's record.
+// A TypeScript unit is its file, looked up through the TypeScript unit lookup.
 func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 	t.Helper()
 
@@ -208,8 +208,7 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 			}
 			lookupSyms = listing.symbols(unit, files)
 		case glyph.TypeScript:
-			dir, base := splitDirBase(unit)
-			lookupSyms = stampSymbols(files.record(dir, base, true).symbols, "", unit)
+			lookupSyms = typeScriptUnitSymbols(unit, files)
 		default:
 			var err error
 			if lookupSyms, err = r.symbolsOfUnit(unit, ig, files); err != nil {
@@ -273,6 +272,22 @@ func TestRoundTrip_PythonFixture(t *testing.T) {
 	}
 	if pythonSymbols == 0 {
 		t.Error("the walk collected no Python symbols; the round trip checked no Python glyph")
+	}
+}
+
+// TestRoundTrip_TypeScriptFixture runs the round trip over the TypeScript fixture tree.
+// The tree holds every extension, merged declarations, a gitignored file and Go, C# and Python decoys.
+func TestRoundTrip_TypeScriptFixture(t *testing.T) {
+	t.Parallel()
+	walked := assertSymbolRoundTrip(t, typeScriptFixtureRepo(t))
+	typeScriptSymbols := 0
+	for _, sym := range walked {
+		if sym.lang == glyph.TypeScript {
+			typeScriptSymbols++
+		}
+	}
+	if typeScriptSymbols == 0 {
+		t.Error("the walk collected no TypeScript symbols; the round trip checked no TypeScript glyph")
 	}
 }
 

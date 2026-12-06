@@ -1,6 +1,7 @@
 // typescript.go implements the TypeScript Strategy and the choice of grammar a TypeScript file is parsed with.
 // The strategy extracts the declarations of a file and of its namespaces,
 // and the members of their classes, interfaces and enums.
+// It marks the declarations of one name that merge into one symbol as parts.
 // It registers itself under the canonical language name "typescript" from this file's own init.
 
 package engine
@@ -52,7 +53,52 @@ type typeScriptWalker struct {
 	unit    string
 	src     []byte
 	symbols []Symbol
+	// parts holds the merge facts of each symbol, index for index.
+	parts   []typeScriptPart
 	dropped []DroppedSymbol
+}
+
+// typeScriptForm is the form of a glyphed declaration, which decides what other declarations of its name it merges with.
+type typeScriptForm int
+
+// The forms of glyphed TypeScript declarations.
+const (
+	// typeScriptScope is the owner form of a statement of the file or of a namespace body, and no declaration's form.
+	typeScriptScope typeScriptForm = iota
+	typeScriptClass
+	typeScriptInterface
+	typeScriptEnum
+	typeScriptAlias
+	typeScriptNamespace
+	// typeScriptFunctionSignature is a function declared with no body, an overload signature or an ambient function.
+	typeScriptFunctionSignature
+	// typeScriptFunction is a function declared with a body, an implementation.
+	typeScriptFunction
+	// typeScriptDeclarator is one declarator of a const, let or var statement.
+	typeScriptDeclarator
+	// typeScriptMethodSignature is a method or constructor declared with no body.
+	typeScriptMethodSignature
+	// typeScriptMethod is a class method or constructor declared with a body.
+	typeScriptMethod
+	typeScriptGetter
+	typeScriptSetter
+	typeScriptField
+	typeScriptPropertySignature
+	typeScriptEnumMember
+)
+
+// typeScriptOwner is the class, interface or enum declaration whose body holds a member.
+// Its zero value, of form typeScriptScope, owns a statement of the file or of a namespace body.
+type typeScriptOwner struct {
+	form typeScriptForm
+	// start is the declaration's first byte, which tells apart two declarations of one owner name.
+	start uint
+}
+
+// typeScriptPart is what deciding whether several declarations of one name merge reads of each of them.
+type typeScriptPart struct {
+	form  typeScriptForm
+	owner typeScriptOwner
 }
 
 // typeScriptDeclaration is one declaration that gets a glyph, read before it is minted.
@@ -72,6 +118,7 @@ type typeScriptDeclaration struct {
 	keywords string
 	// docAnchor is the node a doc comment sits directly above, or nil for a declaration that takes none.
 	docAnchor *ts.Node
+	part      typeScriptPart
 }
 
 // Symbols implements Strategy.
@@ -97,12 +144,181 @@ type typeScriptDeclaration struct {
 // A /** */ comment directly above the span is the symbol's doc and moves its start up to the comment.
 // The head runs from the span's first byte through the signature, up to a body or a non-function initializer.
 //
+// Several declarations of one glyph in the file are parts of one symbol when TypeScript merges them:
+// overload signatures with at most one implementation, a get and a set accessor,
+// several declarations of one interface, namespace or enum,
+// one class with interfaces and namespaces, a function's overloads or an enum with namespaces,
+// one interface or type alias with namespaces, and one declarator beside one type alias or interfaces.
+// Members merge as overloads, as accessors, as property signatures in several parts of a merged interface,
+// or as one member of a class beside one member of the interfaces merged with it.
+// A member merges only when its owner is declared once or its owner's declarations merge too.
+// Every such declaration after the first is marked Part; any other set of several declarations is not.
+//
 // An id that fails glyph.Parse is left out of the symbol slice and reported in the dropped list.
 // With unit "" every id fails.
 func (typeScriptStrategy) Symbols(unit string, root *ts.Node, src []byte) ([]Symbol, []DroppedSymbol) {
 	w := &typeScriptWalker{unit: unit, src: src, symbols: make([]Symbol, 0)}
 	w.walkStatements(root, nil)
+	w.markParts()
 	return w.symbols, w.dropped
+}
+
+// markParts marks as a part every declaration after the first of a name whose declarations in the file merge into one symbol.
+// A member is never marked when its owner is declared several times without merging.
+func (w *typeScriptWalker) markParts() {
+	byID := make(map[string][]int)
+	for i, sym := range w.symbols {
+		byID[sym.ID] = append(byID[sym.ID], i)
+	}
+	merges := make(map[string]bool)
+	for id, indices := range byID {
+		if len(indices) < 2 {
+			continue
+		}
+		parts := make([]typeScriptPart, len(indices))
+		for j, i := range indices {
+			parts[j] = w.parts[i]
+		}
+		merges[id] = typeScriptMerges(parts)
+	}
+	for id, indices := range byID {
+		if !merges[id] {
+			continue
+		}
+		if w.parts[indices[0]].owner.form != typeScriptScope {
+			if ownerMerges, declaredSeveralTimes := merges[w.ownerID(indices[0])]; declaredSeveralTimes && !ownerMerges {
+				continue
+			}
+		}
+		for _, i := range indices[1:] {
+			w.symbols[i].Part = true
+		}
+	}
+}
+
+// ownerID returns the id of the declaration that owns the member symbol i.
+func (w *typeScriptWalker) ownerID(i int) string {
+	g := w.symbols[i].Glyph
+	last := len(g.Owner) - 1
+	owner := glyph.Glyph{Lang: glyph.TypeScript, Unit: g.Unit, Name: g.Owner[last]}
+	if last > 0 {
+		owner.Owner = append([]string(nil), g.Owner[:last]...)
+	}
+	return owner.String()
+}
+
+// typeScriptMerges reports whether parts, several declarations of one glyph in one file, merge into one symbol.
+func typeScriptMerges(parts []typeScriptPart) bool {
+	statements := 0
+	for _, p := range parts {
+		if p.owner.form == typeScriptScope {
+			statements++
+		}
+	}
+	switch statements {
+	case len(parts):
+		return typeScriptStatementsMerge(parts)
+	case 0:
+		return typeScriptMembersMerge(parts)
+	default:
+		return false
+	}
+}
+
+// typeScriptFormCounts counts declarations by form.
+type typeScriptFormCounts map[typeScriptForm]int
+
+// countTypeScriptForms counts parts by form.
+func countTypeScriptForms(parts []typeScriptPart) typeScriptFormCounts {
+	counts := make(typeScriptFormCounts)
+	for _, p := range parts {
+		counts[p.form]++
+	}
+	return counts
+}
+
+// only reports whether every counted declaration has one of forms.
+func (c typeScriptFormCounts) only(forms ...typeScriptForm) bool {
+	allowed := 0
+	for _, form := range forms {
+		allowed += c[form]
+	}
+	total := 0
+	for _, n := range c {
+		total += n
+	}
+	return allowed == total
+}
+
+// typeScriptStatementsMerge reports whether parts, statements of the file or of namespace bodies, merge into one symbol.
+func typeScriptStatementsMerge(parts []typeScriptPart) bool {
+	c := countTypeScriptForms(parts)
+	switch {
+	case c[typeScriptClass] == 1:
+		return c.only(typeScriptClass, typeScriptInterface, typeScriptNamespace)
+	case c[typeScriptFunctionSignature]+c[typeScriptFunction] > 0:
+		return c[typeScriptFunction] <= 1 && c.only(typeScriptFunctionSignature, typeScriptFunction, typeScriptNamespace)
+	case c[typeScriptEnum] > 0:
+		return c.only(typeScriptEnum, typeScriptNamespace)
+	case c[typeScriptDeclarator] == 1:
+		return c.only(typeScriptDeclarator, typeScriptAlias, typeScriptInterface) && (c[typeScriptAlias] == 1) != (c[typeScriptInterface] > 0)
+	case c[typeScriptAlias] == 1:
+		return c.only(typeScriptAlias, typeScriptNamespace)
+	case c[typeScriptInterface] > 0:
+		return c.only(typeScriptInterface, typeScriptNamespace)
+	default:
+		return c.only(typeScriptNamespace)
+	}
+}
+
+// typeScriptMembersMerge reports whether parts, members of classes, interfaces or enums, merge into one member.
+// The class members must sit in one class declaration; enum members never merge.
+func typeScriptMembersMerge(parts []typeScriptPart) bool {
+	var inClass, inInterface []typeScriptPart
+	for _, p := range parts {
+		switch p.owner.form {
+		case typeScriptClass:
+			if len(inClass) > 0 && inClass[0].owner.start != p.owner.start {
+				return false
+			}
+			inClass = append(inClass, p)
+		case typeScriptInterface:
+			inInterface = append(inInterface, p)
+		default:
+			return false
+		}
+	}
+	if len(inClass) > 0 && len(inInterface) > 0 {
+		return typeScriptOneMember(inClass) && typeScriptOneMember(inInterface)
+	}
+	return typeScriptOneMember(parts)
+}
+
+// typeScriptOneMember reports whether parts, declarations of one name in one class or in merged interfaces, are one member:
+// a single declaration, overload signatures with at most one implementation, at most one get and one set accessor,
+// or property signatures each in its own part of a merged interface.
+func typeScriptOneMember(parts []typeScriptPart) bool {
+	if len(parts) == 1 {
+		return true
+	}
+	c := countTypeScriptForms(parts)
+	switch {
+	case c.only(typeScriptMethodSignature, typeScriptMethod):
+		return c[typeScriptMethod] <= 1
+	case c.only(typeScriptGetter, typeScriptSetter):
+		return c[typeScriptGetter] <= 1 && c[typeScriptSetter] <= 1
+	case c.only(typeScriptPropertySignature):
+		owners := make(map[uint]bool, len(parts))
+		for _, p := range parts {
+			if owners[p.owner.start] {
+				return false
+			}
+			owners[p.owner.start] = true
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 // walkStatements mints the declarations among the statements of block, which is the file or a namespace body.
@@ -161,21 +377,23 @@ func firstNamedNonComment(n *ts.Node) *ts.Node {
 func (w *typeScriptWalker) declare(statement, declaration *ts.Node, owners []string, keywords []string) {
 	switch declaration.Kind() {
 	case "class_declaration", "abstract_class_declaration":
-		if name, body := w.declareStatement(KindType, statement, declaration, owners); body != nil {
-			w.walkClassBody(body, typeScriptChain(owners, name))
+		if name, body := w.declareStatement(KindType, typeScriptClass, statement, declaration, owners); body != nil {
+			w.walkClassBody(body, typeScriptChain(owners, name), typeScriptOwner{form: typeScriptClass, start: declaration.StartByte()})
 		}
 	case "interface_declaration":
-		if name, body := w.declareStatement(KindType, statement, declaration, owners); body != nil {
-			w.walkInterfaceBody(body, typeScriptChain(owners, name))
+		if name, body := w.declareStatement(KindType, typeScriptInterface, statement, declaration, owners); body != nil {
+			w.walkInterfaceBody(body, typeScriptChain(owners, name), typeScriptOwner{form: typeScriptInterface, start: declaration.StartByte()})
 		}
 	case "enum_declaration":
-		if name, body := w.declareStatement(KindType, statement, declaration, owners); body != nil {
-			w.walkEnumBody(body, typeScriptChain(owners, name))
+		if name, body := w.declareStatement(KindType, typeScriptEnum, statement, declaration, owners); body != nil {
+			w.walkEnumBody(body, typeScriptChain(owners, name), typeScriptOwner{form: typeScriptEnum, start: declaration.StartByte()})
 		}
 	case "type_alias_declaration":
-		w.declareStatement(KindType, statement, declaration, owners)
-	case "function_declaration", "generator_function_declaration", "function_signature":
-		w.declareStatement(KindFunction, statement, declaration, owners)
+		w.declareStatement(KindType, typeScriptAlias, statement, declaration, owners)
+	case "function_declaration", "generator_function_declaration":
+		w.declareStatement(KindFunction, typeScriptFunction, statement, declaration, owners)
+	case "function_signature":
+		w.declareStatement(KindFunction, typeScriptFunctionSignature, statement, declaration, owners)
 	case "internal_module", "module":
 		w.declareNamespace(statement, declaration, owners)
 	case "lexical_declaration", "variable_declaration":
@@ -190,7 +408,7 @@ func typeScriptChain(owners []string, name string) []string {
 
 // declareStatement mints the named declaration statement holds, whose head runs up to its body.
 // It returns the declaration's name and body, or "" and nil when it has no name to mint.
-func (w *typeScriptWalker) declareStatement(kind Kind, statement, declaration *ts.Node, owners []string) (string, *ts.Node) {
+func (w *typeScriptWalker) declareStatement(kind Kind, form typeScriptForm, statement, declaration *ts.Node, owners []string) (string, *ts.Node) {
 	nameNode := declaration.ChildByFieldName("name")
 	if nameNode == nil {
 		return "", nil
@@ -203,6 +421,7 @@ func (w *typeScriptWalker) declareStatement(kind Kind, statement, declaration *t
 		start: statement, node: declaration,
 		headEnd: headEnd, headEndLine: headEndLine,
 		docAnchor: statement,
+		part:      typeScriptPart{form: form},
 	})
 	return name, body
 }
@@ -224,6 +443,7 @@ func (w *typeScriptWalker) declareNamespace(statement, declaration *ts.Node, own
 			start: statement, node: declaration,
 			headEnd: headEnd, headEndLine: headEndLine,
 			docAnchor: statement,
+			part:      typeScriptPart{form: typeScriptNamespace},
 		})
 		chain = typeScriptChain(chain, name)
 	}
@@ -281,6 +501,7 @@ func (w *typeScriptWalker) declareVariables(statement, declaration *ts.Node, own
 		d := typeScriptDeclaration{
 			kind: kind, owners: owners, name: NodeText(nameNode, w.src),
 			node: declarator, headEnd: headEnd, headEndLine: headEndLine,
+			part: typeScriptPart{form: typeScriptDeclarator},
 		}
 		if isFirst {
 			d.start = statement
@@ -306,8 +527,9 @@ func typeScriptIsFunction(value *ts.Node) bool {
 }
 
 // walkClassBody mints the methods, constructors, accessors and fields of a class body.
+// owner is the class declaration holding body.
 // A method's decorators are siblings before it in the body, so the first of them opens its span.
-func (w *typeScriptWalker) walkClassBody(body *ts.Node, owners []string) {
+func (w *typeScriptWalker) walkClassBody(body *ts.Node, owners []string, owner typeScriptOwner) {
 	var decorator *ts.Node
 	for i := uint(0); i < body.NamedChildCount(); i++ {
 		member := body.NamedChild(i)
@@ -324,29 +546,31 @@ func (w *typeScriptWalker) walkClassBody(body *ts.Node, owners []string) {
 			if decorator != nil {
 				start = decorator
 			}
-			w.declareMethod(member, start, owners, true)
+			w.declareMethod(member, start, owners, owner)
 		case "public_field_definition":
-			w.declareMember(KindField, member, owners)
+			w.declareMember(KindField, typeScriptField, member, owners, owner)
 		}
 		decorator = nil
 	}
 }
 
 // walkInterfaceBody mints the method and property signatures of an interface body.
-func (w *typeScriptWalker) walkInterfaceBody(body *ts.Node, owners []string) {
+// owner is the interface declaration holding body.
+func (w *typeScriptWalker) walkInterfaceBody(body *ts.Node, owners []string, owner typeScriptOwner) {
 	for i := uint(0); i < body.NamedChildCount(); i++ {
 		member := body.NamedChild(i)
 		switch member.Kind() {
 		case "method_signature":
-			w.declareMethod(member, member, owners, false)
+			w.declareMethod(member, member, owners, owner)
 		case "property_signature":
-			w.declareMember(KindProperty, member, owners)
+			w.declareMember(KindProperty, typeScriptPropertySignature, member, owners, owner)
 		}
 	}
 }
 
 // walkEnumBody mints the members of an enum body.
-func (w *typeScriptWalker) walkEnumBody(body *ts.Node, owners []string) {
+// owner is the enum declaration holding body.
+func (w *typeScriptWalker) walkEnumBody(body *ts.Node, owners []string, owner typeScriptOwner) {
 	for i := uint(0); i < body.NamedChildCount(); i++ {
 		member := body.NamedChild(i)
 		switch member.Kind() {
@@ -357,27 +581,35 @@ func (w *typeScriptWalker) walkEnumBody(body *ts.Node, owners []string) {
 				start: member, node: member,
 				headEnd: headEnd, headEndLine: headEndLine,
 				docAnchor: member,
+				part:      typeScriptPart{form: typeScriptEnumMember, owner: owner},
 			})
 		case "enum_assignment":
-			w.declareMember(KindConst, member, owners)
+			w.declareMember(KindConst, typeScriptEnumMember, member, owners, owner)
 		}
 	}
 }
 
 // declareMethod mints a method, constructor or accessor of a class or interface, named by an identifier.
 // start is the node opening its span: its first decorator, or member itself.
+// owner is the class or interface declaration holding member.
 // A get or set accessor is kind property, and in a class a member named constructor is kind constructor.
-func (w *typeScriptWalker) declareMethod(member, start *ts.Node, owners []string, inClass bool) {
+func (w *typeScriptWalker) declareMethod(member, start *ts.Node, owners []string, owner typeScriptOwner) {
 	nameNode := member.ChildByFieldName("name")
 	if nameNode == nil || nameNode.Kind() != "property_identifier" {
 		return
 	}
 	name := NodeText(nameNode, w.src)
 	kind := KindMethod
-	switch {
-	case typeScriptAccessor(member, nameNode):
-		kind = KindProperty
-	case inClass && name == "constructor":
+	form := typeScriptMethodSignature
+	if member.Kind() == "method_definition" {
+		form = typeScriptMethod
+	}
+	switch accessor := typeScriptAccessor(member, nameNode); {
+	case accessor == "get":
+		kind, form = KindProperty, typeScriptGetter
+	case accessor == "set":
+		kind, form = KindProperty, typeScriptSetter
+	case owner.form == typeScriptClass && name == "constructor":
 		kind = KindConstructor
 	}
 	headEnd, headEndLine := typeScriptBodyHeadEnd(member, member.ChildByFieldName("body"))
@@ -386,26 +618,28 @@ func (w *typeScriptWalker) declareMethod(member, start *ts.Node, owners []string
 		start: start, node: member,
 		headEnd: headEnd, headEndLine: headEndLine,
 		docAnchor: start,
+		part:      typeScriptPart{form: form, owner: owner},
 	})
 }
 
-// typeScriptAccessor reports whether member carries a get or set keyword before its name.
-func typeScriptAccessor(member, nameNode *ts.Node) bool {
+// typeScriptAccessor returns the get or set keyword member carries before its name, or "" when it carries neither.
+func typeScriptAccessor(member, nameNode *ts.Node) string {
 	for i := uint(0); i < member.ChildCount(); i++ {
 		child := member.Child(i)
 		if child.StartByte() >= nameNode.StartByte() {
-			return false
+			return ""
 		}
 		if !child.IsNamed() && (child.Kind() == "get" || child.Kind() == "set") {
-			return true
+			return child.Kind()
 		}
 	}
-	return false
+	return ""
 }
 
 // declareMember mints a class field, an interface property signature or an enum member named by an identifier.
+// owner is the class, interface or enum declaration holding member.
 // Its head never takes in a non-function initializer.
-func (w *typeScriptWalker) declareMember(kind Kind, member *ts.Node, owners []string) {
+func (w *typeScriptWalker) declareMember(kind Kind, form typeScriptForm, member *ts.Node, owners []string, owner typeScriptOwner) {
 	nameNode := member.ChildByFieldName("name")
 	if nameNode == nil || nameNode.Kind() != "property_identifier" {
 		return
@@ -416,6 +650,7 @@ func (w *typeScriptWalker) declareMember(kind Kind, member *ts.Node, owners []st
 		start: member, node: member,
 		headEnd: headEnd, headEndLine: headEndLine,
 		docAnchor: member,
+		part:      typeScriptPart{form: form, owner: owner},
 	})
 }
 
@@ -497,6 +732,7 @@ func (w *typeScriptWalker) mint(d typeScriptDeclaration) {
 		sym.HeadEnd = d.headEndLine
 	}
 	w.symbols = append(w.symbols, sym)
+	w.parts = append(w.parts, d.part)
 }
 
 // typeScriptDocComment returns the /** */ comment directly above anchor, ending on the line before it or on its own first line.

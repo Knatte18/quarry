@@ -154,6 +154,8 @@ type Symbol struct {
 	Partial bool `json:"-"`
 	// Part is true for a Python def that is a part of an earlier declaration of its name in its scope.
 	// A property's setter is one.
+	// It is also true for every TypeScript declaration after the first of a name whose declarations in its file merge into one symbol,
+	// such as an overload after the first or a namespace merged with a class.
 	// It is JSON-hidden and read by the resolve verb's multipart rule.
 	Part bool `json:"-"`
 	// Language names the alphabet a candidate was found in, set only on a candidate of a glyph that several alphabets match.
@@ -294,7 +296,8 @@ func (r ResolveResult) Rejected() bool { return r.Status == "" }
 
 // ExpandAnswer is the answer to one glyph passed to Expand: the target type's head plus every
 // member whose owner chain begins with it. Status is found, not_found, ambiguous or multipart.
-// Multipart occurs only when every match is a type, such as a C# type declared partial in several places.
+// Multipart occurs when every match is a type, such as a C# type declared partial in several places,
+// and for a TypeScript set holding a type, such as a class or a function merged with a namespace.
 // It is answered with Parts in place of Head.
 // A match set holding no type is a NotATypeError instead, wherever the several-declaration Go init glyph lands.
 type ExpandAnswer struct {
@@ -311,7 +314,7 @@ type ExpandAnswer struct {
 	// A C# type's head is its declaration through its base list, a strict subset of its span.
 	// Resolve answers the full span.
 	Head *Symbol `json:"head,omitempty"`
-	// Parts is the head of every part of a multipart type, such as a partial C# type.
+	// Parts is the head of every part of a multipart type, such as a partial C# type or a merged TypeScript declaration.
 	// Each has Start and End substituted as Head's are, and Parts is present only for multipart.
 	Parts []Symbol `json:"parts,omitempty"`
 	// Members is every symbol whose owner chain begins with the target's owner chain followed by its name.
