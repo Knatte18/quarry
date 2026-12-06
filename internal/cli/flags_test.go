@@ -276,7 +276,7 @@ func TestParseArgs_UsageErrors(t *testing.T) {
 		{"depth-not-valid-for-name", []string{"name", "--unit", "u", "--depth", "3", "t"}, "--depth is not valid for name"},
 		{"symbols-not-valid-for-name", []string{"name", "--unit", "u", "--symbols", "t"}, "--symbols is not valid for name"},
 		{"no-symbols-not-valid-for-name", []string{"name", "--unit", "u", "--no-symbols", "t"}, "--no-symbols is not valid for name"},
-		{"lang-bad-value", []string{"name", "--unit", "u", "--lang", "ruby", "t"}, `--lang must be "go", "csharp" or "python", got "ruby"`},
+		{"lang-bad-value", []string{"name", "--unit", "u", "--lang", "ruby", "t"}, `--lang must be "go", "csharp", "python" or "typescript", got "ruby"`},
 		{"lang-not-valid-for-resolve", []string{"resolve", "--lang", "csharp", "t"}, "--lang is not valid for resolve"},
 		{"owner-not-valid-for-resolve", []string{"resolve", "--owner", "Box", "t"}, "--owner is not valid for resolve"},
 		{"unit-no-value", []string{"name", "--unit"}, "--unit requires a value"},

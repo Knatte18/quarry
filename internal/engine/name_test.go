@@ -308,13 +308,13 @@ func TestName_LanguageAndOwner(t *testing.T) {
 			"ZeroLang",
 			Declaration{Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language is unset; set Lang to "go", "csharp" or "python"`,
+			`language is unset; set Lang to "go", "csharp", "python" or "typescript"`,
 		},
 		{
 			"UnknownLang",
 			Declaration{Lang: glyph.Language("ruby"), Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language "ruby" is not supported; set Lang to "go", "csharp" or "python"`,
+			`language "ruby" is not supported; set Lang to "go", "csharp", "python" or "typescript"`,
 		},
 		{
 			"GoWithOwner",
@@ -433,6 +433,57 @@ func TestName_Python(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := Name([]Declaration{{Lang: glyph.Python, Unit: tt.unit, Owner: tt.owner, Decl: tt.decl}})[0]
+			if got.ID != tt.wantID || got.Kind != tt.wantKind || got.Reason != tt.wantReason {
+				t.Errorf("Name(%+v) = %+v; want id %q, kind %q, reason %q", tt, got, tt.wantID, tt.wantKind, tt.wantReason)
+			}
+			if tt.wantReason == "" && got.Error != "" {
+				t.Errorf("Name(%+v).Error = %q; want no error", tt, got.Error)
+			}
+		})
+	}
+}
+
+// TestName_TypeScript covers the TypeScript maker path.
+// It pins ids and kinds predicted inside class and namespace shells, the completions and the TSX grammar.
+// It also pins the interface and enum owner bound, the container gate, a head escaping its shell,
+// and the parse and count failures.
+func TestName_TypeScript(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		unit       string
+		owner      string
+		decl       string
+		wantID     string
+		wantKind   Kind
+		wantReason string
+	}{
+		{"MethodInOwner", "src/a.ts", "Cart", "add(x: number): void", "src/a.ts#Cart.add", KindMethod, ""},
+		{"AsyncMethod", "src/a.ts", "Cart", "async load(): Promise<void>", "src/a.ts#Cart.load", KindMethod, ""},
+		{"AbstractMethodCompletedBySemicolon", "src/a.ts", "Cart", "abstract area(): number", "src/a.ts#Cart.area", KindMethod, ""},
+		{"Constructor", "src/a.ts", "Cart", "constructor(items: string[])", "src/a.ts#Cart.constructor", KindConstructor, ""},
+		{"Function", "src/a.ts", "", "export function f(): void", "src/a.ts#f", KindFunction, ""},
+		{"ArrowFunctionDeclarator", "src/a.ts", "", "export const Button = (p: Props): JSX.Element =>", "src/a.ts#Button", KindFunction, ""},
+		{"TSXUnit", "src/ui/button.tsx", "", "export const Button = (p: Props): JSX.Element =>", "src/ui/button.tsx#Button", KindFunction, ""},
+		{"Class", "src/a.ts", "", "export class Cart", "src/a.ts#Cart", KindType, ""},
+		{"DottedNamespace", "src/a.ts", "", "namespace A.B", "src/a.ts#A.B", KindType, ""},
+		{"DottedNamespaceInOwner", "src/a.ts", "Shop", "export namespace A.B", "src/a.ts#Shop.A.B", KindType, ""},
+		{"NamespaceMemberFallsBackFromClassShell", "src/a.ts", "Shop", "export function total(): number", "src/a.ts#Shop.total", KindFunction, ""},
+		{"OuterOwnerIsNamespace", "src/a.ts", "Shop.Cart", "add(x: number): void", "src/a.ts#Shop.Cart.add", KindMethod, ""},
+		{"InterfaceOwnerPredictedField", "src/a.ts", "Shape", "name: string", "src/a.ts#Shape.name", KindField, ""},
+		{"EnumOwnerPredictedField", "src/a.ts", "Color", "Red = 1", "src/a.ts#Color.Red", KindField, ""},
+		{"UnitNotTypeScript", "a.b", "", "export function f(): void", "", "", NameReasonInvalidContainer},
+		{"OwnerNotIdentifier", "src/a.ts", "Cart-x", "add(): void", "", "", NameReasonInvalidContainer},
+		{"OwnerEmptyComponent", "src/a.ts", "Shop..Cart", "add(): void", "", "", NameReasonInvalidContainer},
+		{"HeadEscapesShell", "src/a.ts", "Cart", "} class Other { add(): void", "", "", NameReasonInvalidContainer},
+		{"NoDeclaration", "src/a.ts", "", "console.log(1)", "", "", NameReasonNoDeclaration},
+		{"Unparseable", "src/a.ts", "", "export function f(", "", "", NameReasonParse},
+		{"TwoDeclarators", "src/a.ts", "", "export const a = 1, b = 2", "", "", NameReasonSeveralDeclarations},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := Name([]Declaration{{Lang: glyph.TypeScript, Unit: tt.unit, Owner: tt.owner, Decl: tt.decl}})[0]
 			if got.ID != tt.wantID || got.Kind != tt.wantKind || got.Reason != tt.wantReason {
 				t.Errorf("Name(%+v) = %+v; want id %q, kind %q, reason %q", tt, got, tt.wantID, tt.wantKind, tt.wantReason)
 			}
