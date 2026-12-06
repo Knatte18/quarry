@@ -2,6 +2,7 @@
 // It checks the tree's glyphs, kinds, spans, docs, headers and flags, and which files are lossy.
 // It also checks that a Go directory keeps its package beside more TypeScript files than Go files.
 // Paths a committed tree cannot carry, a symlinked directory and a path with a space, are built under .scratch/.
+// The round trip over a real TypeScript checkout, named by QUARRY_TYPESCRIPT_REPO, runs here too.
 
 package engine
 
@@ -10,7 +11,75 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/Knatte18/quarry/glyph"
 )
+
+// typeScriptCheckout returns the root of the TypeScript checkout named by QUARRY_TYPESCRIPT_REPO.
+// It never reads a tracked machine-specific path.
+// It skips, with the reason, when the variable is unset or names no directory.
+func typeScriptCheckout(t testing.TB) string {
+	t.Helper()
+
+	repo := os.Getenv("QUARRY_TYPESCRIPT_REPO")
+	if repo == "" {
+		t.Skip("QUARRY_TYPESCRIPT_REPO is unset; this machine has no TypeScript checkout")
+	}
+	info, err := os.Stat(repo)
+	if err != nil || !info.IsDir() {
+		t.Skipf("QUARRY_TYPESCRIPT_REPO %q is not an existing directory; this machine has no TypeScript checkout", repo)
+	}
+	return repo
+}
+
+// TestRoundTrip_TypeScriptCheckout runs the round trip over a real TypeScript checkout named by QUARRY_TYPESCRIPT_REPO.
+// For every TypeScript glyph the walk lists, the unit lookup's spans equal the walk's, whatever the resolve status.
+// It fails when the walk lists no TypeScript symbol, and logs how many TypeScript glyphs it checked.
+// The span comparison reads both sides from one extraction, so a file the grammar cannot parse passes it;
+// the test therefore also fails on every lossy TypeScript file whose path the unit alphabet spells, naming its path.
+// A lossy file whose path the alphabet cannot spell is lossy by design, so it is logged and never fails the run.
+func TestRoundTrip_TypeScriptCheckout(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("skipping the TypeScript checkout round trip in -short mode")
+	}
+	r := openRepo(t, typeScriptCheckout(t))
+
+	walked := assertSymbolRoundTrip(t, r)
+	checked := 0
+	for _, sym := range walked {
+		if sym.lang == glyph.TypeScript {
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the walk listed no TypeScript symbol; the round trip checked no TypeScript glyph")
+	}
+	t.Logf("checked %d TypeScript glyphs", checked)
+
+	root, err := r.TOC(".", TOCOptions{Depth: DepthAll, Symbols: boolPtr(false)})
+	if err != nil {
+		t.Fatalf(`TOC(".", {Depth: DepthAll, Symbols: false}) failed: %v`, err)
+	}
+	var visit func(d DirAnswer)
+	visit = func(d DirAnswer) {
+		for _, entry := range d.Files {
+			file := joinRel(d.Dir, entry.Name)
+			if lang, _ := LanguageForExtension(filepath.Ext(file)); lang != string(glyph.TypeScript) || !entry.Lossy {
+				continue
+			}
+			if _, spellable := TypeScriptUnit(file); spellable {
+				t.Errorf("%s is lossy; a TypeScript file whose path the unit alphabet spells must parse whole", file)
+			} else {
+				t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
+			}
+		}
+		for _, child := range d.Dirs {
+			visit(child)
+		}
+	}
+	visit(root)
+}
 
 // typeScriptRow is one symbol's id, kind and span as a table of contents lists it.
 type typeScriptRow struct {
