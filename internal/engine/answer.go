@@ -208,7 +208,8 @@ type FileEntry struct {
 	Package string `json:"package,omitempty"`
 	// Language is emitted only when this file's language differs from the directory's language.
 	Language string `json:"language,omitempty"`
-	// Lossy is true when the parse tree reported a syntax error and the result may be incomplete.
+	// Lossy is true when the parse tree reported a syntax error that may leave the result incomplete;
+	// a TypeScript error lying wholly inside an intact function body leaves it complete.
 	// It carries what V1's Partial field carried; the rename frees the word "partial" for C#'s own
 	// meaning. Lossy and Error are never both set.
 	Lossy bool `json:"lossy,omitempty"`

@@ -2,6 +2,7 @@
 // The strategy extracts the declarations of a file and of its namespaces,
 // and the members of their classes, interfaces and enums.
 // It marks the declarations of one name that merge into one symbol as parts.
+// It decides which parse errors leave a file's symbols complete.
 // It registers itself under the canonical language name "typescript" from this file's own init.
 
 package engine
@@ -733,6 +734,62 @@ func (w *typeScriptWalker) mint(d typeScriptDeclaration) {
 	}
 	w.symbols = append(w.symbols, sym)
 	w.parts = append(w.parts, d.part)
+}
+
+// typeScriptFunctionKinds are the kinds of node whose body field holds the body of a function,
+// a method, an accessor, a constructor or an arrow function.
+var typeScriptFunctionKinds = map[string]bool{
+	"function_declaration":           true,
+	"generator_function_declaration": true,
+	"function_expression":            true,
+	"generator_function":             true,
+	"arrow_function":                 true,
+	"method_definition":              true,
+}
+
+// typeScriptErrorOutsideBodies reports whether the tree under n holds a parse error outside every intact function body.
+// A function body is the block of a function, method, accessor, constructor or arrow function,
+// or an arrow function's parenthesized expression, and it is intact when both its delimiters parsed.
+// No declaration is read from such a body, so an error confined to one leaves the file's symbols complete.
+func typeScriptErrorOutsideBodies(n *ts.Node) bool {
+	if n.IsError() || n.IsMissing() {
+		return true
+	}
+	if !n.HasError() {
+		return false
+	}
+	var body *ts.Node
+	if typeScriptFunctionKinds[n.Kind()] {
+		body = n.ChildByFieldName("body")
+	}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		child := n.Child(i)
+		if body != nil && child.Id() == body.Id() && typeScriptIntactBody(child) {
+			continue
+		}
+		if typeScriptErrorOutsideBodies(child) {
+			return true
+		}
+	}
+	return false
+}
+
+// typeScriptBodyDelimiters holds the opening and closing delimiters of each kind of node a function body can be.
+var typeScriptBodyDelimiters = map[string][2]string{
+	"statement_block":          {"{", "}"},
+	"parenthesized_expression": {"(", ")"},
+}
+
+// typeScriptIntactBody reports whether body, a function's body, is a block or a parenthesized expression
+// whose opening and closing delimiters both parsed.
+func typeScriptIntactBody(body *ts.Node) bool {
+	delimiters, ok := typeScriptBodyDelimiters[body.Kind()]
+	count := body.ChildCount()
+	if !ok || count < 2 {
+		return false
+	}
+	opening, closing := body.Child(0), body.Child(count-1)
+	return opening.Kind() == delimiters[0] && !opening.IsMissing() && closing.Kind() == delimiters[1] && !closing.IsMissing()
 }
 
 // typeScriptDocComment returns the /** */ comment directly above anchor, ending on the line before it or on its own first line.

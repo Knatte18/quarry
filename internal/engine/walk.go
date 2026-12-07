@@ -201,8 +201,8 @@ func (r *Repo) dirDoc(clauses map[string]string, docs map[string]string, pkg str
 //
 // A file with no language gets its recorded Header and never gets Symbols, whatever wantSymbols
 // says. A record carrying an error sets Error and leaves Header, Lossy and Symbols unset; the file
-// is still listed, never skipped. A parse that reports an error sets Lossy. Error and Lossy are
-// never both set.
+// is still listed, never skipped. Lossy is set when the file's symbols may be incomplete. Error and
+// Lossy are never both set.
 //
 // spellable is the caller's per-directory cache of unit -> unitSpellable(unit), populated lazily
 // here on first use of a given unit and reused for every later file sharing it — at most two

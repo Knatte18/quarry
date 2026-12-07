@@ -39,7 +39,7 @@ type EncloseResult struct {
 	// Unlike ResolveResult.Unit (a Status), this key holds the file's self glyph string (e.g. a/b.go#),
 	// and its presence alone means the range is not inside any member.
 	Unit string `json:"unit,omitempty"`
-	// Lossy is true when the file parsed only partially, so the answer may be incomplete.
+	// Lossy is true when a syntax error in the file may leave the answer incomplete.
 	Lossy bool `json:"lossy,omitempty"`
 	// Error is the one-sentence rejection message, set only on a rejection.
 	Error string `json:"error,omitempty"`

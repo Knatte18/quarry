@@ -281,6 +281,11 @@ A class field is `field`.
 Any other declarator is `const` for `const` and `var` for `let` and `var`, and an enum member is `const`.
 A span starts at the first decorator, or at the `export` or `declare` keyword, and a later declarator of one statement starts at its own name.
 A `/** */` comment directly above the span is the symbol's doc and moves its start up to the comment.
+A parse error lying wholly inside the body of a function, method, accessor, constructor or arrow function,
+whose own braces or parentheses parsed, leaves the file whole, since no glyph comes from such a body;
+any other parse error makes the file `lossy`.
+The pinned grammar, tree-sitter-typescript v0.23.2, cannot parse an import type as a call's type argument,
+as in `importOriginal<typeof import("./a")>()`, so a file writing one outside a function body is `lossy`.
 
 A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`, `const`, `event`,
 `indexer` or `operator`; Go never emits the last five of those words. A record's positional
@@ -501,7 +506,7 @@ A line outside every glyphed declaration answers `not_found`, with the file's pa
 when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` takes each TypeScript entry's unit from its path on each side, with no listing,
 and ignores a unit the caller supplies for it, as for a `.cs` entry.
-A side is lossy when its record would be: a parse error, a path the unit alphabet cannot spell, or an id that does not parse.
+A side is lossy when its record would be: a parse error outside every intact function body, a path the unit alphabet cannot spell, or an id that does not parse.
 Its exact rename tier substitutes the identifier, and its evidence tier pairs symbols with the same unit, owner chain and kind and a different name.
 A renamed or moved file changes its unit, so its symbols report deletes and creates, never renames.
 Renaming an owner changes the owner chain of every symbol in it, so each reports a delete and a create.

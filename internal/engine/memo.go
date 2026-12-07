@@ -34,7 +34,8 @@ type fileRecord struct {
 	// lang is the file's language, set only when parsed.
 	lang string
 	// test and generated are the strategy's flags.
-	// lossy is the parse's partial-tree flag, also set when the strategy dropped a declaration it minted an id for.
+	// lossy is set when a parse error may have cost declarations, as parseLossy decides,
+	// and when the strategy dropped a declaration it minted an id for.
 	test, generated, lossy bool
 	// clause is the file's package clause; hasClause reports it is non-empty.
 	clause    string
@@ -154,6 +155,17 @@ func (r *Repo) fileCountsOnDisk(rel string) bool {
 	return !ig.match(rel, false)
 }
 
+// parseLossy reports whether the parse of a file of the language lang, partial when its tree holds an error,
+// may have cost the file declarations.
+// A TypeScript parse costs none when every error lies inside a function body whose delimiters parsed,
+// since no declaration is read from such a body; any other partial parse may.
+func parseLossy(lang string, root *ts.Node, partial bool) bool {
+	if lang == string(glyph.TypeScript) {
+		return partial && typeScriptErrorOutsideBodies(root)
+	}
+	return partial
+}
+
 // lineCount returns the number of lines in src:
 // each newline ends one, and a non-empty final line without a newline counts as one more.
 // An empty src has zero lines.
@@ -173,6 +185,7 @@ func lineCount(src []byte) int {
 // A TypeScript file's unit is its path, by TypeScriptUnit, when fileCounts counts the file;
 // a TypeScript file whose path spells no unit, or that does not count, has every id dropped.
 // A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
+// A parse error makes the record lossy unless it lies wholly inside an intact TypeScript function body.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
 // A Python or TypeScript file with no unit is lossy too.
@@ -223,7 +236,7 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 			parsedRec.namespaces = declarer.Namespaces(root, src)
 		}
 		symbols, dropped := strategy.Symbols(unit, root, src)
-		parsedRec.lossy = partial || len(dropped) > 0 || !hasUnit
+		parsedRec.lossy = parseLossy(lang, root, partial) || len(dropped) > 0 || !hasUnit
 		if withSymbols {
 			parsedRec.symbols = symbols
 		}

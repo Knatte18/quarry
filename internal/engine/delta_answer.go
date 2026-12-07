@@ -73,8 +73,8 @@ type DeltaFile struct {
 	Disposition Disposition `json:"disposition"`
 	// Error carries the refusal or extraction-failure message, present only for DispositionError.
 	Error string `json:"error,omitempty"`
-	// LossyBefore is true when the before side's parse reported a syntax error and its surviving
-	// symbols may be incomplete.
+	// LossyBefore is true when the before side's parse reported a syntax error that may leave its surviving symbols incomplete.
+	// A TypeScript error lying wholly inside an intact function body leaves them complete.
 	LossyBefore bool `json:"lossy_before,omitempty"`
 	// LossyAfter mirrors LossyBefore for the after side.
 	LossyAfter bool `json:"lossy_after,omitempty"`

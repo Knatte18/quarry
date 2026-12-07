@@ -571,6 +571,10 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 			}{
 				{"SuppliedUnitIgnored", "src/cart.ts", "bogus", cart, true, []string{"src/cart.ts#Cart", "src/cart.ts#Cart.add"}, false},
 				{"ParseErrorLeavesSideLossy", "src/cart.ts", "", "export class Cart {\n  add(x: number {\n}\n", false, nil, true},
+				{
+					"ParseErrorInFunctionBodyLeavesSideWhole", "src/cart.ts", "",
+					"export function load() {\n  return f<typeof import(\"./a\")>();\n}\n", true, []string{"src/cart.ts#load"}, false,
+				},
 				{"UnspellablePathContributesNothing", "src/my cart.ts", "", cart, true, nil, true},
 			}
 			for _, tt := range tests {

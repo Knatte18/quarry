@@ -320,7 +320,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 		}
 	})
 
-	t.Run("OnlyTheParseErrorIsLossy", func(t *testing.T) {
+	t.Run("OnlyParseErrorsOutsideFunctionBodiesAreLossy", func(t *testing.T) {
 		t.Parallel()
 		var visit func(d DirAnswer)
 		seen := 0
@@ -331,7 +331,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 					continue
 				}
 				seen++
-				if want := file == "broken/broken.ts"; entry.Lossy != want || entry.Error != "" {
+				if want := filepath.Dir(file) == "broken"; entry.Lossy != want || entry.Error != "" {
 					t.Errorf("%s lossy/error = %v/%q; want %v and no error", file, entry.Lossy, entry.Error, want)
 				}
 			}
@@ -343,6 +343,18 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 		if seen == 0 {
 			t.Fatal("the walk listed no TypeScript file")
 		}
+
+		// Every function body in mocks.ts holds a call whose type argument is an import type,
+		// which the grammar cannot parse.
+		mocks := entryByName(t, pythonFixtureDir(t, root, "src/app").Files, "mocks.ts")
+		const u = "src/app/mocks.ts#"
+		assertTypeScriptRows(t, mocks, []typeScriptRow{
+			{u + "importOriginal", KindFunction, 1, 1, 1},
+			{u + "loadCart", KindFunction, 12, 12, 14},
+			{u + "Loader", KindType, 16, 16, 20},
+			{u + "Loader.load", KindMethod, 17, 17, 19},
+			{u + "loaded", KindConst, 22, 22, 22},
+		})
 	})
 
 	t.Run("GoDirectoryKeepsItsPackage", func(t *testing.T) {

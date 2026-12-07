@@ -44,8 +44,9 @@ type symbolKey struct {
 	kind Kind
 }
 
-// extractSide extracts one side of one entry: it returns the side's occurrences, whether its parse
-// reported an error (the file-level lossy flag, independent of unit spellability), and a non-empty
+// extractSide extracts one side of one entry: it returns the side's occurrences,
+// whether its parse reported an error that may have cost declarations
+// (the file-level lossy flag, independent of unit spellability), and a non-empty
 // failMsg only when the side could not be extracted at all.
 //
 // src == nil means the side does not exist, and this function reports nothing at all: that is
@@ -65,6 +66,7 @@ type symbolKey struct {
 // An empty unit, or one glyph.Parse cannot spell as a Python unit, contributes no occurrences.
 // Such a side is also lossy, since a Python file with no unit has every id dropped.
 // A TypeScript file follows the Python rule, its unit being "" when the TypeScript alphabet cannot spell its path.
+// A TypeScript parse error lying wholly inside a function body whose delimiters parsed leaves the side whole.
 //
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
 // A declaration the strategy dropped leaves the side lossy, since the symbol table is then known to be incomplete.
@@ -87,7 +89,7 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 		spellable = unit != ""
 	}
 	err := treesitter.WithTree(grammarFor(lang, path), src, func(root *ts.Node, partial bool) error {
-		lossy = partial
+		lossy = parseLossy(lang, root, partial)
 		if !spellable {
 			lossy = lossy || lang == string(glyph.Python) || lang == string(glyph.TypeScript)
 			return nil
@@ -449,7 +451,7 @@ func renameExactBodyAndSignature(d, c sideSymbol) bool {
 }
 
 // renameExactBodyCondition reports whether d and c satisfy exact-tier condition 7: both have a
-// non-empty body stream, and neither side's file had a partial parse. This is what keeps every
+// non-empty body stream, and neither side is lossy. This is what keeps every
 // const, var, type alias and interface method element — all of which have an empty body stream on
 // both sides — out of the exact tier: without it condition 4 would be vacuously satisfied by any
 // two of them, and the lossy half guards against a truncated table manufacturing a spurious delete.
