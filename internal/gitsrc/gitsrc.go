@@ -1,7 +1,7 @@
 // gitsrc.go declares Repo, the opened-repository handle, and every read-only git operation this
-// package exposes. Every operation goes through runGit, the one helper that invokes git against an
-// explicit repository root, so the root-passing rule and the failure-wrapping rule each have one
-// implementation.
+// package exposes. Every operation goes through the Runner the Repo was opened with,
+// and ExecGit is the one Runner that starts git itself,
+// so the root-passing rule and the failure-wrapping rule each have one implementation.
 
 package gitsrc
 
@@ -13,16 +13,24 @@ import (
 	"strings"
 )
 
+// Runner runs one git invocation against the repository at root, with args as git's arguments,
+// and returns git's standard output.
+// On failure it returns an error carrying git's stderr.
+// It is the seam through which every git call of a Repo passes,
+// so a caller can run git under its own configuration, environment or sandbox.
+type Runner func(root string, args ...string) ([]byte, error)
+
 // Repo is an opened repository handle whose root has already been proved, by Open, to be the
-// repository's own top level. It holds nothing but that root: no cache, no parsed diff, no open
-// process — every operation below runs a fresh git invocation.
+// repository's own top level. It holds nothing but that root and the Runner it runs git through:
+// no cache, no parsed diff, no open process — every operation below runs a fresh git invocation.
 type Repo struct {
 	root string
+	run  Runner
 }
 
 // Open verifies that root names an existing git repository whose top level is root itself, and
-// returns a Repo rooted there. It asks git for the top level of root first of all, before any other
-// operation.
+// returns a Repo rooted there that runs every git invocation through run. It asks git for the top
+// level of root first of all, before any other operation, and that probe goes through run as well.
 //
 // A root that is not inside a repository at all returns ErrNotARepository. A root inside a
 // repository whose top level is elsewhere returns a *RootNotTopLevelError carrying both paths.
@@ -30,8 +38,8 @@ type Repo struct {
 // The requirement that root be the repository top level exists because git emits paths relative to
 // the top level while a caller consumes them as root-relative; without it every path in the answer
 // would be silently wrong and a pathspec would select the wrong subtree.
-func Open(root string) (*Repo, error) {
-	out, err := runGit(root, "rev-parse", "--show-toplevel")
+func Open(root string, run Runner) (*Repo, error) {
+	out, err := run(root, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrNotARepository, root)
 	}
@@ -55,7 +63,7 @@ func Open(root string) (*Repo, error) {
 	if evalRoot != evalTopLevel {
 		return nil, &RootNotTopLevelError{Root: root, TopLevel: topLevel}
 	}
-	return &Repo{root: root}, nil
+	return &Repo{root: root, run: run}, nil
 }
 
 // evalAndClean resolves every symlink in p and cleans the result, so two spellings of the same
@@ -73,7 +81,7 @@ func evalAndClean(p string) (string, error) {
 // for every supplied revision before any diff, so an unresolvable revision is reported as such
 // rather than surfacing later as a failed diff.
 func (r *Repo) VerifyRevision(rev string) error {
-	if _, err := runGit(r.root, "rev-parse", "--verify", "--quiet", rev+"^{commit}"); err != nil {
+	if _, err := r.run(r.root, "rev-parse", "--verify", "--quiet", rev+"^{commit}"); err != nil {
 		return &UnknownRevisionError{Rev: rev}
 	}
 	return nil
@@ -128,7 +136,7 @@ func (r *Repo) ChangedPaths(before, after, pathspec string) ([]Change, error) {
 	}
 	args = append(args, "--", pathspec)
 
-	out, err := runGit(r.root, args...)
+	out, err := r.run(r.root, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +148,7 @@ func (r *Repo) ChangedPaths(before, after, pathspec string) ([]Change, error) {
 		return changes, nil
 	}
 
-	unmergedOut, err := runGit(r.root, "diff", "--no-renames", "--cached", "--name-only", "--diff-filter=U", "-z", before, "--", pathspec)
+	unmergedOut, err := r.run(r.root, "diff", "--no-renames", "--cached", "--name-only", "--diff-filter=U", "-z", before, "--", pathspec)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +216,7 @@ func splitNullDelimited(out []byte) []string {
 // gitignore pattern is never picked up while build output and every other ignored artefact stay out
 // of the answer.
 func (r *Repo) UntrackedPaths(pathspec string) ([]string, error) {
-	out, err := runGit(r.root, "ls-files", "-z", "--others", "--exclude-standard", "--", pathspec)
+	out, err := r.run(r.root, "ls-files", "-z", "--others", "--exclude-standard", "--", pathspec)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +225,7 @@ func (r *Repo) UntrackedPaths(pathspec string) ([]string, error) {
 
 // ReadBlob returns the bytes of path, repository-relative, as it exists at rev.
 func (r *Repo) ReadBlob(rev, path string) ([]byte, error) {
-	return runGit(r.root, "show", rev+":"+path)
+	return r.run(r.root, "show", rev+":"+path)
 }
 
 // DirFilesAtRevision returns the files ending in one of exts that are dir's immediate children at rev --
@@ -239,7 +247,7 @@ func (r *Repo) ReadBlob(rev, path string) ([]byte, error) {
 // pattern is listed here, on the revision side, exactly as it is on the working-tree side, so the
 // symmetry the two sides promise holds for it -- listed on both sides, never on one alone.
 func (r *Repo) DirFilesAtRevision(rev, dir string, exts []string) ([]string, error) {
-	out, err := runGit(r.root, "ls-tree", "-z", "--name-only", rev, "--", revisionDirPathspec(dir))
+	out, err := r.run(r.root, "ls-tree", "-z", "--name-only", rev, "--", revisionDirPathspec(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +290,7 @@ func (r *Repo) DirFilesInWorkingTree(dir string, exts []string) ([]string, error
 	if dir != "" && dir != "." {
 		pathspec = strings.TrimSuffix(dir, "/")
 	}
-	out, err := runGit(r.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", pathspec)
+	out, err := r.run(r.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", pathspec)
 	if err != nil {
 		return nil, err
 	}
@@ -327,16 +335,16 @@ func filterExtensions(paths, exts []string) []string {
 	return kept
 }
 
-// runGit runs one git invocation against root, passed explicitly via git's own "-C" flag rather
-// than through the process's own working directory, matching how the existing tests in this
-// repository already invoke git: a caller running the same query many times over never depends on
-// which directory the process happens to be started in.
+// ExecGit is the default Runner: it starts the git binary for one invocation against root, passed
+// explicitly via git's own "-C" flag rather than through the process's own working directory,
+// matching how the existing tests in this repository already invoke git: a caller running the same
+// query many times over never depends on which directory the process happens to be started in.
 //
 // It captures standard output and returns it whole. On failure it returns an error naming the
 // failing subcommand and carrying git's own stderr text, with no prefix reading like an internal
 // package path: the command-line layer carries a failed git command's message whole behind its own
 // internal-error prefix, so a second, internal prefix here would double it.
-func runGit(root string, args ...string) ([]byte, error) {
+func ExecGit(root string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

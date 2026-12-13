@@ -37,5 +37,5 @@
 // error and a reason, and never the failure envelope.
 //
 // Per docs/rewrite-plan.md §10's phase-1 non-goals, this package holds no cache, no parser pool, and
-// no state beyond the repository root it was opened with.
+// no state beyond the repository root and the git runner it was opened with.
 package quarry

@@ -152,7 +152,7 @@ func (r *Repo) EncloseAt(rev string, targets []string) ([]EncloseResult, error) 
 		return r.engine.Enclose(locs)
 	}
 
-	gr, err := gitsrc.Open(r.root)
+	gr, err := r.openGit()
 	if err != nil {
 		return nil, err
 	}

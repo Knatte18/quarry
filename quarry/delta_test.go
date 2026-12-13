@@ -284,7 +284,7 @@ func TestDeltaGit_StatusLetterMapping(t *testing.T) {
 		f := newDeltaFixture(t)
 		base := f.writeAndCommit("x.go", "package pkg\n\nfunc X() {}\n", "base")
 
-		gr, err := gitsrc.Open(f.root)
+		gr, err := gitsrc.Open(f.root, gitsrc.ExecGit)
 		if err != nil {
 			t.Fatalf("gitsrc.Open(%q) returned error: %v", f.root, err)
 		}

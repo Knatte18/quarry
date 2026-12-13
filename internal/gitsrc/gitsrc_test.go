@@ -20,7 +20,7 @@ import (
 // Open rejects is a broken test, not a case any of these tests means to exercise.
 func openFixture(t testing.TB, f *fixtureRepo) *Repo {
 	t.Helper()
-	repo, err := Open(f.root)
+	repo, err := Open(f.root, ExecGit)
 	if err != nil {
 		t.Fatalf("Open(%q) = _, %v; want nil error", f.root, err)
 	}
@@ -55,7 +55,7 @@ func TestOpen(t *testing.T) {
 		f := newFixtureRepo(t)
 		f.writeAndCommit("a.go", "package a\n", "init")
 
-		if _, err := Open(f.root); err != nil {
+		if _, err := Open(f.root, ExecGit); err != nil {
 			t.Errorf("Open(%q) = _, %v; want nil error", f.root, err)
 		}
 	})
@@ -66,7 +66,7 @@ func TestOpen(t *testing.T) {
 		f.commit("init")
 		sub := filepath.Join(f.root, "sub")
 
-		_, err := Open(sub)
+		_, err := Open(sub, ExecGit)
 		var topErr *RootNotTopLevelError
 		if !errors.As(err, &topErr) {
 			t.Fatalf("Open(%q) = _, %v; want a *RootNotTopLevelError", sub, err)
@@ -79,7 +79,7 @@ func TestOpen(t *testing.T) {
 	t.Run("OutsideAnyRepositoryRejected", func(t *testing.T) {
 		outside := t.TempDir()
 
-		_, err := Open(outside)
+		_, err := Open(outside, ExecGit)
 		if !errors.Is(err, ErrNotARepository) {
 			t.Fatalf("Open(%q) = _, %v; want ErrNotARepository", outside, err)
 		}
@@ -94,7 +94,7 @@ func TestOpen(t *testing.T) {
 			t.Skipf("symlink creation not supported on this machine: %v", err)
 		}
 
-		if _, err := Open(link); err != nil {
+		if _, err := Open(link, ExecGit); err != nil {
 			t.Errorf("Open(%q) = _, %v; want nil error for a repository reached through a symlink", link, err)
 		}
 	})

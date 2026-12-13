@@ -1,15 +1,20 @@
-// repo_test.go covers Open's error and success paths, TOC's delegation to the engine on a
-// directory and a file target, the sentinel transitivity that is this batch's whole point, and the
-// compile-time proof that the facade's answer types are aliases, not defined types.
+// repo_test.go covers Open's error and success paths, the git runner option, TOC's delegation to
+// the engine on a directory and a file target, the sentinel transitivity that is this batch's whole
+// point, and the compile-time proof that the facade's answer types are aliases, not defined types.
 
 package quarry
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/Knatte18/quarry/internal/engine"
+	"github.com/Knatte18/quarry/internal/gitsrc"
 )
 
 // var _ DirAnswer = engine.DirAnswer{} and var _ engine.TOCOptions = TOCOptions{} are compile-time
@@ -57,6 +62,114 @@ func TestOpen(t *testing.T) {
 			}
 			if r == nil {
 				t.Fatalf("Open(%q) returned nil *Repo with a nil error", tt.root)
+			}
+		})
+	}
+}
+
+// recordingGitRunner records every git invocation it receives and starts git for it.
+type recordingGitRunner struct {
+	mu    sync.Mutex
+	roots []string
+	calls [][]string
+}
+
+// run records root and args, then runs git.
+func (rec *recordingGitRunner) run(root string, args ...string) ([]byte, error) {
+	rec.mu.Lock()
+	rec.roots = append(rec.roots, root)
+	rec.calls = append(rec.calls, slices.Clone(args))
+	rec.mu.Unlock()
+	return gitsrc.ExecGit(root, args...)
+}
+
+// callCounts returns how many calls rec received for each git subcommand.
+func (rec *recordingGitRunner) callCounts() map[string]int {
+	counts := make(map[string]int)
+	for _, call := range rec.calls {
+		counts[call[0]]++
+	}
+	return counts
+}
+
+// TestWithGitRunner_SendsEveryGitCallThroughTheRunner opens one Repo with a recording runner and
+// one without, over the same fixture, and asserts each git-backed method answers the same through
+// both while the recording runner received the top-level probe first, only the fixture root, and
+// as many calls of each git subcommand as the method makes.
+// A runner that fails every call makes each method fail as a non-repository,
+// which git started any other way would not.
+func TestWithGitRunner_SendsEveryGitCallThroughTheRunner(t *testing.T) {
+	t.Parallel()
+	f := newDeltaFixture(t)
+	base := f.writeAndCommit("pkg/a.go", "package pkg\n\nfunc A() {}\n", "base")
+	head := f.writeAndCommit("pkg/a.go", "package pkg\n\nfunc A() {}\n\nfunc B() {}\n", "add B")
+	f.leaveUntracked("pkg/n.go", "package pkg\n\nfunc N() {}\n")
+
+	tests := []struct {
+		name      string
+		call      func(r *Repo) (any, error)
+		wantCalls map[string]int
+	}{
+		{
+			"DeltaGitBetweenRevisions",
+			func(r *Repo) (any, error) { return r.DeltaGit(base, head, ".") },
+			// The probe and one check per revision; one diff; per side, the changed file's bytes,
+			// its directory's listing and the listed file's bytes for the package clause.
+			map[string]int{"rev-parse": 3, "diff": 1, "show": 4, "ls-tree": 2},
+		},
+		{
+			"DeltaGitAgainstWorkingTree",
+			func(r *Repo) (any, error) { return r.DeltaGit(base, "", ".") },
+			// The content and unmerged diffs; the untracked paths and the working-tree directory listing;
+			// only the before side reads from a revision.
+			map[string]int{"rev-parse": 2, "diff": 2, "ls-files": 2, "show": 2, "ls-tree": 1},
+		},
+		{
+			"EncloseAtRevision",
+			func(r *Repo) (any, error) { return r.EncloseAt("HEAD", []string{"pkg/a.go:3"}) },
+			map[string]int{"rev-parse": 2, "ls-tree": 1, "show": 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			want, err := tt.call(openDeltaRepo(t, f.root))
+			if err != nil {
+				t.Fatalf("%s without a runner: error = %v", tt.name, err)
+			}
+
+			rec := &recordingGitRunner{}
+			r, err := Open(f.root, WithGitRunner(rec.run))
+			if err != nil {
+				t.Fatalf("Open(%q, WithGitRunner) returned error: %v", f.root, err)
+			}
+			got, err := tt.call(r)
+			if err != nil {
+				t.Fatalf("%s through the runner: error = %v", tt.name, err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s through the runner = %+v; want %+v", tt.name, got, want)
+			}
+			if len(rec.calls) == 0 || !slices.Equal(rec.calls[0], []string{"rev-parse", "--show-toplevel"}) {
+				t.Errorf("first git call = %v; want [rev-parse --show-toplevel]", rec.calls)
+			}
+			for _, root := range rec.roots {
+				if root != f.root {
+					t.Errorf("git call root = %q; want %q", root, f.root)
+				}
+			}
+			if got := rec.callCounts(); !maps.Equal(got, tt.wantCalls) {
+				t.Errorf("git calls per subcommand = %v; want %v", got, tt.wantCalls)
+			}
+
+			failing, err := Open(f.root, WithGitRunner(func(string, ...string) ([]byte, error) {
+				return nil, errors.New("git refused")
+			}))
+			if err != nil {
+				t.Fatalf("Open(%q, WithGitRunner) returned error: %v", f.root, err)
+			}
+			if _, err := tt.call(failing); !errors.Is(err, ErrNotARepository) {
+				t.Errorf("%s through a failing runner: error = %v; want ErrNotARepository", tt.name, err)
 			}
 		})
 	}

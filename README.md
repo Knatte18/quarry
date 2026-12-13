@@ -145,4 +145,7 @@ Two packages are importable from other modules:
   The `Repo` it returns answers `TOC`, `Glyphs`, `Resolve`, `Expand`, `Delta` and `Enclose`;
   `Resolve` takes many glyphs in one call and parses each unit once.
   `Repo.DeltaGit` and `Repo.EncloseAt` read revisions through git.
+  By default they start the git binary;
+  `quarry.Open(root, quarry.WithGitRunner(run))` sends every git call they make through `run` instead,
+  a `quarry.GitRunner` that takes the root and git's arguments and returns git's standard output.
   `quarry.Name` predicts glyphs for a batch of declarations and needs no repository.

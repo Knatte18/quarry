@@ -72,7 +72,7 @@ func (r *Repo) Delta(entries []DeltaEntry) (DeltaAnswer, error) {
 // (ErrNotARepository, ErrRootNotTopLevel, ErrUnknownRevision) and typed errors (RootNotTopLevelError,
 // UnknownRevisionError) survive the call untouched.
 func (r *Repo) DeltaGit(from, to, target string) (GitDeltaAnswer, error) {
-	gr, err := gitsrc.Open(r.root)
+	gr, err := r.openGit()
 	if err != nil {
 		return GitDeltaAnswer{}, err
 	}
