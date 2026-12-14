@@ -15,12 +15,13 @@ package glyph
 // A Python dotted module is not a repository-relative path either, so Python decides false.
 // A TypeScript unit is the file's repository-relative path, so TypeScript returns it unchanged with
 // ok true: always a file, where a Go member glyph's path is a directory.
+// A Rust unit is the file's repository-relative path too, so Rust returns it unchanged with ok true.
 //
 // The path is returned exactly as the unit is spelled: repository-relative, forward slashes, no
 // filepath.Join and no OS-specific separators. Callers own disk semantics.
 func (g Glyph) UnitPath() (path string, ok bool) {
 	switch g.Lang {
-	case Go, TypeScript:
+	case Go, TypeScript, Rust:
 		return g.Unit, true
 	case CSharp, Python:
 		return "", false

@@ -22,7 +22,7 @@ const (
 	// ReasonUnitEmpty fires when the unit half is the empty string.
 	ReasonUnitEmpty Reason = "unit_empty"
 	// ReasonUnitEmptySegment fires when a separated segment of the unit is empty:
-	// "/"-separated in Go and TypeScript, "."-separated in C# and Python.
+	// "/"-separated in Go, TypeScript and Rust, "."-separated in C# and Python.
 	ReasonUnitEmptySegment Reason = "unit_empty_segment"
 	// ReasonUnitDotSegment fires when a segment of the unit is "." or "..".
 	ReasonUnitDotSegment Reason = "unit_dot_segment"
@@ -38,8 +38,8 @@ const (
 	ReasonMemberNotIdentifier Reason = "member_not_identifier"
 	// ReasonMemberKeyword fires when a component of the member is a reserved keyword.
 	ReasonMemberKeyword Reason = "member_keyword"
-	// ReasonMemberTypeParams fires when a component of the member carries type parameters, which
-	// are not part of a glyph.
+	// ReasonMemberTypeParams fires when a component of the member carries type parameters
+	// where the language's alphabet takes none.
 	ReasonMemberTypeParams Reason = "member_type_params"
 	// ReasonMemberParens fires when the member carries parentheses in a language whose alphabet
 	// does not use them.
@@ -55,10 +55,11 @@ const (
 	ReasonUnitNotIdentifier Reason = "unit_not_identifier"
 	// ReasonNeedlessEscape fires when a C# identifier carries a "@" in front of a name that is not a reserved keyword.
 	ReasonNeedlessEscape Reason = "needless_escape"
-	// ReasonNonCanonicalType fires when a C# type or parameter is not in its canonical spelling.
+	// ReasonNonCanonicalType fires when a C# type or parameter, or a Rust trait qualifier, is not in its canonical spelling.
 	// The Detail is the canonical spelling.
 	ReasonNonCanonicalType Reason = "non_canonical_type"
-	// ReasonUnbalancedBrackets fires when a C# member's "<>", "()" or "[]" do not close in order.
+	// ReasonUnbalancedBrackets fires when a C# member's "<>", "()" or "[]" do not close in order,
+	// or a Rust member's, its "{}" included.
 	ReasonUnbalancedBrackets Reason = "unbalanced_brackets"
 	// ReasonIndexerBrackets fires when a C# indexer lacks its bracketed list, or square brackets follow any other name.
 	ReasonIndexerBrackets Reason = "indexer_brackets"
@@ -66,9 +67,12 @@ const (
 	ReasonMissingParens Reason = "missing_parens"
 	// ReasonUnknownOperator fires when the token after "operator" is not an overloadable C# operator.
 	ReasonUnknownOperator Reason = "unknown_operator"
-	// ReasonUnitExtension fires when a TypeScript unit's last segment does not end in a TypeScript file extension.
+	// ReasonUnitExtension fires when a TypeScript or Rust unit's last segment does not end in its language's file extension.
 	// The Detail is that segment.
 	ReasonUnitExtension Reason = "unit_extension"
+	// ReasonRawIdentifier fires when a Rust member component holds a raw identifier, with its "r#" prefix.
+	// The Detail is the component spelled without the prefix, which names the same identifier.
+	ReasonRawIdentifier Reason = "raw_identifier"
 )
 
 // Reasons lists every Reason value, in the same order as the constant block above.
@@ -99,6 +103,7 @@ var Reasons = []Reason{
 	ReasonMissingParens,
 	ReasonUnknownOperator,
 	ReasonUnitExtension,
+	ReasonRawIdentifier,
 }
 
 // reasonText gives each Reason a short phrase naming what was wrong. Every phrase differs from
@@ -116,7 +121,7 @@ var reasonText = map[Reason]string{
 	ReasonMemberTooDeep:        "member has more components than the language allows",
 	ReasonMemberNotIdentifier:  "member component is not a valid identifier",
 	ReasonMemberKeyword:        "member component is a reserved keyword",
-	ReasonMemberTypeParams:     "member component carries type parameters, which are not part of a glyph",
+	ReasonMemberTypeParams:     "member component carries type parameters where the alphabet takes none",
 	ReasonMemberParens:         "member carries parentheses this language's alphabet does not use",
 	ReasonMemberPointer:        "member encodes a receiver's pointer-ness, which is not part of a glyph",
 	ReasonMemberBadRune:        "member contains a rune the language's alphabet does not allow",
@@ -128,6 +133,7 @@ var reasonText = map[Reason]string{
 	ReasonMissingParens:        "this member needs a parameter list in parentheses",
 	ReasonUnknownOperator:      "the token after \"operator\" is not an overloadable operator",
 	ReasonUnitExtension:        "unit does not end in a file extension the language reads",
+	ReasonRawIdentifier:        "member component is spelled as a raw identifier; a glyph drops the \"r#\" prefix",
 }
 
 // ParseError reports why Parse rejected an input. Callers use errors.As and switch on Reason.

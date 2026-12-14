@@ -24,6 +24,11 @@ const Python Language = "python"
 // Its members are dotted owner chains and never carry a parameter list.
 const TypeScript Language = "typescript"
 
+// Rust is the Language of the Rust alphabet: units are repository-relative file paths ending in ".rs".
+// Its members are dotted owner chains that may hold one trait qualifier with generic arguments,
+// and a macro's name ends in "!"; a member never carries a parameter list.
+const Rust Language = "rust"
+
 // Glyph is the parsed form of a glyph string: a symbol's unit and member, split into their
 // components. A Glyph built by hand rather than by Parse or Self is the builder's responsibility —
 // Self is the one constructor this package exports, there is no Validate method, and String does
@@ -32,13 +37,14 @@ type Glyph struct {
 	// Lang is the language whose alphabet this Glyph's Unit and member were parsed against.
 	Lang Language
 	// Unit is the unit half of the glyph: the Go package directory, the Python module, the C#
-	// namespace, or the TypeScript file, per docs/glyph.md §2.
+	// namespace, or the TypeScript or Rust file, per docs/glyph.md §2.
 	Unit string
 	// Owner is the enclosing chain, outermost first, and is nil for a package-level or module-level name.
+	// A Rust trait qualifier, its generic arguments included, is one component.
 	Owner []string
 	// Name is the symbol's own name.
 	Name string
-	// Params is nil for Go, Python and TypeScript always, and for a C# member written without a parameter list.
+	// Params is nil for Go, Python, TypeScript and Rust always, and for a C# member written without a parameter list.
 	// Its nil-versus-non-nil state, not its length, is what decides whether String prints parentheses.
 	// A non-nil empty slice prints "()".
 	Params []string

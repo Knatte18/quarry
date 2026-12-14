@@ -225,13 +225,13 @@ var parseReject = []rejectCase{
 		reason: ReasonUnsupportedLanguage, detail: "",
 	},
 	{
-		name: "unsupported language: arbitrary value", lang: Language("rust"), input: "internal/logger#run",
-		reason: ReasonUnsupportedLanguage, detail: "rust",
+		name: "unsupported language: arbitrary value", lang: Language("kotlin"), input: "internal/logger#run",
+		reason: ReasonUnsupportedLanguage, detail: "kotlin",
 	},
 	{
 		name: "reject precedence: unsupported language over no separator",
-		lang: Language("rust"), input: "no-hash",
-		reason: ReasonUnsupportedLanguage, detail: "rust",
+		lang: Language("kotlin"), input: "no-hash",
+		reason: ReasonUnsupportedLanguage, detail: "kotlin",
 	},
 	{
 		name: "reject precedence: invalid UTF-8 over no separator",

@@ -224,7 +224,8 @@ func TestParse_GoReject(t *testing.T) {
 	}
 }
 
-// TestReasons_Completeness ranges over Reasons and fails for any element that no row of goReject, csharpReject, typeScriptReject or parseReject names.
+// TestReasons_Completeness ranges over Reasons and fails for any element
+// that no row of goReject, csharpReject, typeScriptReject, rustReject or parseReject names.
 // This guarantees that adding a Reason constant and listing it in Reasons fails until a reject case exists.
 // It does not guarantee that a constant added without being listed in Reasons is ever caught; that is caught by review, not by this test.
 func TestReasons_Completeness(t *testing.T) {
@@ -238,12 +239,15 @@ func TestReasons_Completeness(t *testing.T) {
 	for _, tt := range typeScriptReject {
 		covered[tt.reason] = true
 	}
+	for _, tt := range rustReject {
+		covered[tt.reason] = true
+	}
 	for _, tt := range parseReject {
 		covered[tt.reason] = true
 	}
 	for _, r := range Reasons {
 		if !covered[r] {
-			t.Errorf("Reason %v has no row in goReject, csharpReject, typeScriptReject or parseReject", r)
+			t.Errorf("Reason %v has no row in goReject, csharpReject, typeScriptReject, rustReject or parseReject", r)
 		}
 	}
 }
@@ -259,7 +263,7 @@ func TestParseError_Fields(t *testing.T) {
 	}{
 		{name: "unit reject", lang: Go, input: "internal/../logger#run", wantLang: Go},
 		{name: "member reject", lang: Go, input: "internal/logger#func", wantLang: Go},
-		{name: "unsupported language reject", lang: Language("rust"), input: "internal/logger#run", wantLang: Language("rust")},
+		{name: "unsupported language reject", lang: Language("kotlin"), input: "internal/logger#run", wantLang: Language("kotlin")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
