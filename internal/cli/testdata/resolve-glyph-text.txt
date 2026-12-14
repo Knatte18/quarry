@@ -1,5 +1,5 @@
 $ quarry resolve --text internal/logger#stderrHandlerSnapshot
 
 internal/logger#stderrHandlerSnapshot found
-internal/logger/logger.go:155-163 (sig 155-158) internal/logger#stderrHandlerSnapshot: func stderrHandlerSnapshot() slog.Handler
-    stderrHandlerSnapshot returns the current stderr-half handler under a narrow critical section; caller must not hold sinkMu across the following Handle call to avoid deadlock.
+internal/logger/logger.go:146-153 (sig 146-148) internal/logger#stderrHandlerSnapshot: func stderrHandlerSnapshot() slog.Handler
+    stderrHandlerSnapshot returns the current stderr-half handler, read under sinkMu. The caller must not hold sinkMu across the Handle call that follows, to avoid deadlock.

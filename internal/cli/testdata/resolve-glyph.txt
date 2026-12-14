@@ -9,11 +9,11 @@ $ quarry resolve internal/logger#stderrHandlerSnapshot
       "id": "internal/logger#stderrHandlerSnapshot",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 155,
-      "sigend": 158,
-      "end": 163,
+      "start": 146,
+      "sigend": 148,
+      "end": 153,
       "signature": "func stderrHandlerSnapshot() slog.Handler",
-      "doc": "stderrHandlerSnapshot returns the current stderr-half handler under a\nnarrow critical section; caller must not hold sinkMu across the following\nHandle call to avoid deadlock."
+      "doc": "stderrHandlerSnapshot returns the current stderr-half handler, read under sinkMu.\nThe caller must not hold sinkMu across the Handle call that follows, to avoid deadlock."
     }
   ]
 }

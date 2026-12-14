@@ -1,0 +1,64 @@
+{
+  "dir": "internal/reedengine/render",
+  "package": "render",
+  "language": "go",
+  "doc": "Package render owns the closed display vocabulary a spawner names when it places a strand.\nIt is a pure leaf: no I/O, no tmux, no engine import.",
+  "files": [
+    {
+      "name": "types.go",
+      "header": "types.go defines the closed display vocabulary render exposes to its caller.\nIt holds the Anchor kinds a strand may declare.\nIt also holds the per-strand Display settings: anchor, focus, viewer and window group.\nThe only logic is the decode remap of the retired anchor spellings.",
+      "symbols": [
+        {
+          "id": "internal/reedengine/render#Anchor",
+          "kind": "type",
+          "start": 18,
+          "end": 20,
+          "signature": "type Anchor string",
+          "doc": "Anchor is the closed set of placement strategies a strand's Display may declare.\nRender recognizes exactly these three values."
+        },
+        {
+          "id": "internal/reedengine/render#AnchorOwnWindow",
+          "kind": "const",
+          "start": 23,
+          "end": 24,
+          "signature": "const AnchorOwnWindow Anchor = \"own-window\"",
+          "doc": "AnchorOwnWindow gives a strand a tmux window of its own, or its group's shared window, apart from the shell window."
+        },
+        {
+          "id": "internal/reedengine/render#AnchorOverview",
+          "kind": "const",
+          "start": 25,
+          "end": 26,
+          "signature": "const AnchorOverview Anchor = \"overview\"",
+          "doc": "AnchorOverview gives a strand a window of its own among the session's first windows, in ascending Display.Order."
+        },
+        {
+          "id": "internal/reedengine/render#AnchorHidden",
+          "kind": "const",
+          "start": 27,
+          "end": 29,
+          "signature": "const AnchorHidden Anchor = \"hidden\"",
+          "doc": "AnchorHidden places a strand in no window.\nA hidden strand never owns a pane."
+        },
+        {
+          "id": "internal/reedengine/render#Anchor.UnmarshalJSON",
+          "kind": "method",
+          "start": 32,
+          "sigend": 36,
+          "end": 48,
+          "signature": "func (a *Anchor) UnmarshalJSON(data []byte) error",
+          "doc": "UnmarshalJSON decodes a JSON string into the anchor.\nIt reads the retired pane-era spellings \"below-parent\" and \"top\" as AnchorOwnWindow,\nso a strand an older binary recorded loads as the window it now gets.\nEvery other string is kept as written, and a non-string value is a decode error."
+        },
+        {
+          "id": "internal/reedengine/render#Display",
+          "kind": "type",
+          "start": 50,
+          "sigend": 53,
+          "end": 75,
+          "signature": "type Display struct",
+          "doc": "Display carries the per-strand settings render validates.\nIts JSON tags are load-bearing: the engine persists Display verbatim inside the reed.json strand record,\nso these lowerCamel keys are the on-disk contract that callers read and write."
+        }
+      ]
+    }
+  ]
+}

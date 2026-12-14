@@ -34,7 +34,7 @@ var updateGoldens = flag.Bool("update", false, "regenerate the after-side and na
 
 // loomyardPin is the commit the rewrite plan's after-side outputs were taken at, identical to
 // internal/engine's own loomyardPin.
-const loomyardPin = "72c23d9"
+const loomyardPin = "d9c0253a0f76392a3d08777852d448bfb1adb851"
 
 // loomyardRepo returns the absolute path to a Loomyard checkout pinned at loomyardPin, read from
 // the LADDER_LOOMYARD_REPO environment variable — never from a tracked file, because no tracked

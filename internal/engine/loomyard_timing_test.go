@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// loomyardTwentyGlyphs is twenty glyphs read off a checkout pinned at loomyardPin: four each from
-// internal/gitexec (4 files, the smallest of the five), internal/configengine (6 files),
-// internal/batcher (10 files), internal/boardengine (18 files), and internal/gitrepo (29 files, the
-// large package of the five and the one the grouping guarantee exists for — an ungrouped
-// implementation re-parsing every unit once per glyph, rather than once for all four glyphs sharing
-// it, is what turns this list's total file count into a budget this test could not otherwise meet).
-// Every string was read directly off that checkout, never invented, because the pin is what keeps
-// this list from drifting silently out of step with the code it measures.
+// loomyardTwentyGlyphs is twenty glyphs read off a checkout pinned at loomyardPin.
+// They are four each from five packages of differing size:
+// internal/gitexec, internal/configengine, internal/batcher, internal/gateslot and internal/gitrepo.
+// The large packages are the ones the grouping guarantee exists for.
+// An ungrouped implementation re-parses every unit once per glyph instead of once for all four sharing it;
+// that is what turns this list's total file count into a budget this test could not otherwise meet.
+// Every string was read directly off that checkout and never invented.
+// The pin is what keeps this list from drifting silently out of step with the code it measures.
 var loomyardTwentyGlyphs = []string{
 	"internal/gitexec#renderArg",
 	"internal/gitexec#runCore",
@@ -32,15 +32,15 @@ var loomyardTwentyGlyphs = []string{
 	"internal/configengine#ConfigFileRel",
 	"internal/configengine#LoadOrTemplate",
 
-	"internal/batcher#Active",
-	"internal/batcher#register",
-	"internal/batcher#lookup",
-	"internal/batcher#Select",
+	"internal/batcher#Named",
+	"internal/batcher#LoadProfiles",
+	"internal/batcher#buildProfile",
+	"internal/batcher#loadConfig",
 
-	"internal/boardengine#New",
-	"internal/boardengine#LoadConfig",
-	"internal/boardengine#ComputeLayers",
-	"internal/boardengine#RenderOrder",
+	"internal/gateslot#ChooseMachine",
+	"internal/gateslot#pickMachine",
+	"internal/gateslot#medianWall",
+	"internal/gateslot#HoldsTargets",
 
 	"internal/gitrepo#validSHA",
 	"internal/gitrepo#New",
@@ -121,8 +121,8 @@ func BenchmarkResolveTwentyGlyphs(b *testing.B) {
 // TestExpand_LoomyardMembersAcrossFiles checks testing.Short() and skips first, then calls
 // loomyardRepo — the same gate order TestResolve_TwentyGlyphsUnder150ms uses and for the same reason
 // — and opens the checkout with openRepo. It expands internal/fabricengine#Topology: a type declared
-// in topology.go, whose own methods are declared across add.go, checkout.go, cleanup.go, and list.go
-// at the pinned commit. That last property is the one no committed fixture proves as convincingly as
+// in topology.go, whose own methods are declared across many other files at the pinned commit.
+// That last property is the one no committed fixture proves as convincingly as
 // this real repository does — a fixture built to have members in two files proves the filter runs,
 // where a real repository proves it finds what a reader would have had to open several files to see.
 func TestExpand_LoomyardMembersAcrossFiles(t *testing.T) {

@@ -18,10 +18,11 @@ import (
 // Declared here, once, so no other file needs its own flag.Bool for the same name.
 var updateGoldens = flag.Bool("update", false, "regenerate the Loomyard goldens under testdata/loomyard from the current LADDER_LOOMYARD_REPO checkout")
 
-// loomyardPin is the commit the rewrite plan's §4 examples were taken at. The Loomyard-dependent
-// goldens and round trip only mean anything against this exact commit — an example transcribed by
-// hand from a later or earlier checkout would silently drift from the source it claims to reproduce.
-const loomyardPin = "72c23d9"
+// loomyardPin is the full id of the Loomyard commit this package's Loomyard expectations were taken at:
+// its goldens other than naming-counts.json, and its timing glyphs.
+// They only mean anything against this exact commit:
+// an expectation taken from a later or earlier checkout would silently drift from the source it claims to reproduce.
+const loomyardPin = "d9c0253a0f76392a3d08777852d448bfb1adb851"
 
 // loomyardRepo returns the absolute path to a Loomyard checkout pinned at loomyardPin, read from
 // the LADDER_LOOMYARD_REPO environment variable — never from a tracked file, because no tracked
@@ -66,7 +67,7 @@ func loomyardRepo(t testing.TB) string {
 
 	head := strings.TrimSpace(string(out))
 	if !strings.HasPrefix(head, loomyardPin) {
-		t.Fatalf("LADDER_LOOMYARD_REPO %q is at %s; want a checkout pinned at %s, the commit the rewrite plan's §4 examples were taken from", repo, head, loomyardPin)
+		t.Fatalf("LADDER_LOOMYARD_REPO %q is at %s; want a checkout pinned at %s", repo, head, loomyardPin)
 	}
 
 	return repo

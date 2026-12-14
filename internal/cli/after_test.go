@@ -187,11 +187,11 @@ var afterGoldenCases = []afterGoldenCase{
 	},
 	// toc-view-glyphs-depth.txt is a "toc" invocation, not a "glyphs" one, because the preset is
 	// frozen at --depth all and rejects --depth; a depth-cut view is only reachable by spelling
-	// "toc --view glyphs" directly. internal/boardengine is the target because it is the smallest
-	// of the three directories in the pinned checkout whose own subdirectory itself holds Go files
-	// (internal/boardengine/boardtest) — the property the "flat projection crosses directory
-	// boundaries" assertion below needs — and internal/logger, the other four rows' target, has no
-	// such subdirectory at this pin. The row carries no --symbols token, and that omission is
+	// "toc --view glyphs" directly.
+	// internal/boardengine is the target because its subdirectory internal/boardengine/boardtest holds Go files;
+	// the "flat projection crosses directory boundaries" assertion below needs that property.
+	// internal/logger, the other four rows' target, has no such subdirectory at this pin.
+	// The row carries no --symbols token, and that omission is
 	// deliberate and load-bearing: the view supplies that default itself, and a non-empty symbol
 	// list in this golden *is* the assertion that the default works. A version of this row that
 	// spelled --symbols would pass whether the default works or not.

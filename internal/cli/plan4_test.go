@@ -1,31 +1,27 @@
-// plan4_test.go pins docs/rewrite-plan.md §4's file example — "toc
-// internal/reedengine/render/layout.go" — at the CLI level. T3 already pins the same answer at the
-// engine level (internal/engine/testdata/loomyard/render-layout-file.json); repeating it here, over
-// Run's full request pipeline and RenderJSON's actual encoder bytes, is what proves the rendering
-// layer added nothing and dropped nothing between the engine's answer and the CLI's stdout.
+// plan4_test.go pins a file-target answer of the docs/rewrite-plan.md §4 envelope at the CLI level:
+// "toc internal/reedengine/render/types.go".
+// The engine pins the same answer in internal/engine/testdata/loomyard/render-types-file.json.
+// Repeating it here runs it through Run's full request pipeline and RenderJSON's actual encoder bytes.
+// That proves the rendering layer added nothing and dropped nothing between the engine's answer and the CLI's stdout.
 //
-// The assertion decodes stdout into a quarry.DirAnswer and checks fields, rather than
-// string-matching §4's own hand-formatted example: that example is line-wrapped for reading in the
-// plan document and is not itself a byte-exact transcript. Doc and bandHeader's signature are left
-// unasserted because §4 abridges both with "...".
+// The assertion decodes stdout into a quarry.DirAnswer and checks fields rather than bytes,
+// so the envelope's shape and each symbol's location are what fail the test, not its doc prose.
 
 package cli
 
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/Knatte18/quarry/quarry"
 )
 
-// TestPlan4Example pins Run([]string{"toc", "--root", repo, "internal/reedengine/render/layout.go"})
-// against docs/rewrite-plan.md §4's file example.
+// TestPlan4Example pins the CLI's answer to "toc internal/reedengine/render/types.go" against every symbol it declares.
 func TestPlan4Example(t *testing.T) {
 	repo := loomyardRepo(t)
 
-	args := []string{"toc", "--root", repo, "internal/reedengine/render/layout.go"}
+	args := []string{"toc", "--root", repo, "internal/reedengine/render/types.go"}
 	var stdout, stderr bytes.Buffer
 	code := Run(args, &stdout, &stderr)
 	if code != exitOK {
@@ -64,17 +60,15 @@ func TestPlan4Example(t *testing.T) {
 		t.Fatalf("len(Files) = %d; want 1", len(answer.Files))
 	}
 	fe := answer.Files[0]
-	if fe.Name != "layout.go" {
-		t.Fatalf("Files[0].Name = %q; want %q", fe.Name, "layout.go")
+	if fe.Name != "types.go" {
+		t.Fatalf("Files[0].Name = %q; want %q", fe.Name, "types.go")
 	}
 	if fe.Symbols == nil {
 		t.Fatalf("Files[0].Symbols is nil; want non-nil")
 	}
 	syms := *fe.Symbols
-	if len(syms) < 4 {
-		t.Fatalf("len(Symbols) = %d; want at least 4", len(syms))
-	}
 
+	// A zero sigEnd is a symbol with no body, such as `type Anchor string` or a const, so the answer omits it.
 	want := []struct {
 		id        string
 		kind      quarry.Kind
@@ -84,25 +78,38 @@ func TestPlan4Example(t *testing.T) {
 		signature string
 	}{
 		{
-			id: "internal/reedengine/render#placement", kind: quarry.KindType,
-			start: 16, sigEnd: 20, end: 29,
-			signature: "type placement struct",
+			id: "internal/reedengine/render#Anchor", kind: quarry.KindType,
+			start: 18, end: 20,
+			signature: "type Anchor string",
 		},
 		{
-			id: "internal/reedengine/render#buildStackBody", kind: quarry.KindFunction,
-			start: 31, sigEnd: 34, end: 50,
-			signature: "func buildStackBody(box Box, panes []placement) string",
+			id: "internal/reedengine/render#AnchorOwnWindow", kind: quarry.KindConst,
+			start: 23, end: 24,
+			signature: `const AnchorOwnWindow Anchor = "own-window"`,
 		},
 		{
-			id: "internal/reedengine/render#wrapLayout", kind: quarry.KindFunction,
-			start: 52, sigEnd: 54, end: 56,
-			signature: "func wrapLayout(body string) string",
+			id: "internal/reedengine/render#AnchorOverview", kind: quarry.KindConst,
+			start: 25, end: 26,
+			signature: `const AnchorOverview Anchor = "overview"`,
 		},
 		{
-			id: "internal/reedengine/render#bandHeader", kind: quarry.KindFunction,
-			start: 58, sigEnd: 63, end: 76,
-			// §4 abridges bandHeader's signature with "..."; it is not asserted here.
+			id: "internal/reedengine/render#AnchorHidden", kind: quarry.KindConst,
+			start: 27, end: 29,
+			signature: `const AnchorHidden Anchor = "hidden"`,
 		},
+		{
+			id: "internal/reedengine/render#Anchor.UnmarshalJSON", kind: quarry.KindMethod,
+			start: 32, sigEnd: 36, end: 48,
+			signature: "func (a *Anchor) UnmarshalJSON(data []byte) error",
+		},
+		{
+			id: "internal/reedengine/render#Display", kind: quarry.KindType,
+			start: 50, sigEnd: 53, end: 75,
+			signature: "type Display struct",
+		},
+	}
+	if len(syms) != len(want) {
+		t.Fatalf("len(Symbols) = %d; want %d", len(syms), len(want))
 	}
 
 	for i, w := range want {
@@ -122,12 +129,8 @@ func TestPlan4Example(t *testing.T) {
 		if got.End != w.end {
 			t.Errorf("Symbols[%d].End = %d; want %d", i, got.End, w.end)
 		}
-		if w.signature != "" && got.Signature != w.signature {
+		if got.Signature != w.signature {
 			t.Errorf("Symbols[%d].Signature = %q; want %q", i, got.Signature, w.signature)
 		}
-	}
-
-	if !strings.HasPrefix(syms[3].Signature, "func bandHeader(") {
-		t.Errorf("Symbols[3].Signature = %q; want it to start with %q", syms[3].Signature, "func bandHeader(")
 	}
 }

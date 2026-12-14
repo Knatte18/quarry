@@ -4,886 +4,1061 @@ $ quarry glyphs internal/logger
   "target": "internal/logger",
   "symbols": [
     {
+      "id": "internal/logger#failedTicksKey",
+      "kind": "const",
+      "file": "internal/logger/episode.go",
+      "start": 8,
+      "end": 9
+    },
+    {
+      "id": "internal/logger#Episode",
+      "kind": "type",
+      "file": "internal/logger/episode.go",
+      "start": 11,
+      "end": 16
+    },
+    {
+      "id": "internal/logger#Episode.Fail",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 18,
+      "end": 28
+    },
+    {
+      "id": "internal/logger#Episode.Recover",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 30,
+      "end": 38
+    },
+    {
+      "id": "internal/logger#EpisodeSet",
+      "kind": "type",
+      "file": "internal/logger/episode.go",
+      "start": 40,
+      "end": 46
+    },
+    {
+      "id": "internal/logger#EpisodeSet.Fail",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 48,
+      "end": 63
+    },
+    {
+      "id": "internal/logger#EpisodeSet.Recover",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 65,
+      "end": 76
+    },
+    {
+      "id": "internal/logger#EpisodeSet.Ticks",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 78,
+      "end": 87
+    },
+    {
+      "id": "internal/logger#EpisodeSet.Restore",
+      "kind": "method",
+      "file": "internal/logger/episode.go",
+      "start": 89,
+      "end": 99
+    },
+    {
+      "id": "internal/logger#withFailedTicks",
+      "kind": "function",
+      "file": "internal/logger/episode.go",
+      "start": 101,
+      "end": 106
+    },
+    {
+      "id": "internal/logger#episodeLineSummaries",
+      "kind": "function",
+      "file": "internal/logger/episode_test.go",
+      "start": 15,
+      "end": 31
+    },
+    {
+      "id": "internal/logger#TestEpisode_WarnsOncePerEpisodeAndInfoOnRecovery",
+      "kind": "function",
+      "file": "internal/logger/episode_test.go",
+      "start": 33,
+      "end": 98
+    },
+    {
+      "id": "internal/logger#TestEpisodeSet_RestoreContinuesTheEpisode",
+      "kind": "function",
+      "file": "internal/logger/episode_test.go",
+      "start": 100,
+      "end": 124
+    },
+    {
       "id": "internal/logger#levelVar",
       "kind": "var",
       "file": "internal/logger/logger.go",
-      "start": 145,
-      "end": 146
+      "start": 127,
+      "end": 128
+    },
+    {
+      "id": "internal/logger#DefaultOutput",
+      "kind": "function",
+      "file": "internal/logger/logger.go",
+      "start": 130,
+      "end": 138
     },
     {
       "id": "internal/logger#out",
       "kind": "var",
       "file": "internal/logger/logger.go",
-      "start": 148,
-      "end": 149
+      "start": 140,
+      "end": 140
     },
     {
       "id": "internal/logger#currentStderr",
       "kind": "var",
       "file": "internal/logger/logger.go",
-      "start": 151,
-      "end": 153
+      "start": 142,
+      "end": 144
     },
     {
       "id": "internal/logger#stderrHandlerSnapshot",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 155,
-      "end": 163
+      "start": 146,
+      "end": 153
     },
     {
       "id": "internal/logger#log",
       "kind": "var",
       "file": "internal/logger/logger.go",
-      "start": 165,
-      "end": 171
+      "start": 155,
+      "end": 159
     },
     {
       "id": "internal/logger#dualHandler",
       "kind": "type",
       "file": "internal/logger/logger.go",
-      "start": 173,
-      "end": 195
+      "start": 161,
+      "end": 171
     },
     {
       "id": "internal/logger#newDualHandler",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 197,
-      "end": 201
+      "start": 173,
+      "end": 177
     },
     {
       "id": "internal/logger#dualHandler.stderr",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 203,
-      "end": 208
+      "start": 179,
+      "end": 183
     },
     {
       "id": "internal/logger#dualHandler.Enabled",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 210,
-      "end": 214
+      "start": 185,
+      "end": 190
     },
     {
       "id": "internal/logger#dualHandler.Handle",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 216,
-      "end": 239
+      "start": 192,
+      "end": 216
     },
     {
       "id": "internal/logger#dualHandler.WithAttrs",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 241,
-      "end": 250
+      "start": 218,
+      "end": 226
     },
     {
       "id": "internal/logger#dualHandler.WithGroup",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 252,
-      "end": 260
+      "start": 228,
+      "end": 235
     },
     {
       "id": "internal/logger#durableWriter",
       "kind": "type",
       "file": "internal/logger/logger.go",
-      "start": 262,
-      "end": 267
+      "start": 237,
+      "end": 240
     },
     {
       "id": "internal/logger#durableWriter.Write",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 269,
-      "end": 279
+      "start": 242,
+      "end": 254
+    },
+    {
+      "id": "internal/logger#durableLevel",
+      "kind": "type",
+      "file": "internal/logger/logger.go",
+      "start": 256,
+      "end": 258
+    },
+    {
+      "id": "internal/logger#durableLevel.Level",
+      "kind": "method",
+      "file": "internal/logger/logger.go",
+      "start": 260,
+      "end": 266
     },
     {
       "id": "internal/logger#durableHandler",
       "kind": "type",
       "file": "internal/logger/logger.go",
-      "start": 281,
-      "end": 288
+      "start": 268,
+      "end": 272
     },
     {
       "id": "internal/logger#newDurableHandler",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 290,
-      "end": 294
+      "start": 274,
+      "end": 277
     },
     {
       "id": "internal/logger#durableHandler.Enabled",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 296,
-      "end": 300
+      "start": 279,
+      "end": 282
     },
     {
       "id": "internal/logger#durableHandler.Handle",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 302,
-      "end": 306
+      "start": 284,
+      "end": 287
     },
     {
       "id": "internal/logger#durableHandler.withAttrs",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 308,
-      "end": 314
+      "start": 289,
+      "end": 293
     },
     {
       "id": "internal/logger#durableHandler.withGroup",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 316,
-      "end": 320
+      "start": 295,
+      "end": 298
     },
     {
       "id": "internal/logger#init",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 322,
-      "end": 325
+      "start": 300,
+      "end": 303
     },
     {
       "id": "internal/logger#configureFromEnv",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 327,
-      "end": 349
+      "start": 305,
+      "end": 325
     },
     {
       "id": "internal/logger#Debug",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 351,
-      "end": 360
+      "start": 327,
+      "end": 335
     },
     {
       "id": "internal/logger#Info",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 362,
-      "end": 367
+      "start": 337,
+      "end": 343
     },
     {
       "id": "internal/logger#Warn",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 369,
-      "end": 374
+      "start": 345,
+      "end": 349
+    },
+    {
+      "id": "internal/logger#Error",
+      "kind": "function",
+      "file": "internal/logger/logger.go",
+      "start": 351,
+      "end": 356
     },
     {
       "id": "internal/logger#SetVerbosity",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 376,
-      "end": 388
+      "start": 358,
+      "end": 371
     },
     {
       "id": "internal/logger#SetOutput",
       "kind": "function",
       "file": "internal/logger/logger.go",
-      "start": 390,
-      "end": 413
+      "start": 373,
+      "end": 390
     },
     {
       "id": "internal/logger#withCapturedOutput",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 16,
-      "end": 25
+      "start": 20,
+      "end": 29
     },
     {
       "id": "internal/logger#originalOut",
       "kind": "var",
       "file": "internal/logger/logger_test.go",
-      "start": 27,
-      "end": 27
+      "start": 31,
+      "end": 31
     },
     {
-      "id": "internal/logger#TestDefaultLevel_WarnIsSilentForInfoAndDebug",
+      "id": "internal/logger#TestDefaultOutput_DiscardsUnderGoTest",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 29,
-      "end": 39
+      "start": 33,
+      "end": 45
     },
     {
-      "id": "internal/logger#TestSetVerbosity_OneEnablesInfoNotDebug",
+      "id": "internal/logger#TestLogging_RoutesRecordsByLevelAndVerbosity",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 41,
-      "end": 58
+      "start": 47,
+      "end": 122
     },
     {
-      "id": "internal/logger#TestSetVerbosity_TwoEnablesDebug",
+      "id": "internal/logger#TestConfigureFromEnv_LogLevel",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 60,
-      "end": 71
-    },
-    {
-      "id": "internal/logger#TestSetOutput_CapturesIntoCallerBuffer",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 73,
-      "end": 82
-    },
-    {
-      "id": "internal/logger#TestConfigureFromEnv_LogLevelRaisesThreshold",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 84,
-      "end": 96
-    },
-    {
-      "id": "internal/logger#TestConfigureFromEnv_UnsetLogLevelLeavesDefaultUntouched",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 98,
-      "end": 109
+      "start": 124,
+      "end": 154
     },
     {
       "id": "internal/logger#TestConfigureFromEnv_LogFileRedirectsOutput",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 111,
-      "end": 131
+      "start": 156,
+      "end": 177
     },
     {
       "id": "internal/logger#TestConfigureFromEnv_UnopenableLogFileFallsBackToStderr",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 133,
-      "end": 147
-    },
-    {
-      "id": "internal/logger#TestDualHandler_DebugReachesStderrOnlyNotDurableSink",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 149,
-      "end": 166
-    },
-    {
-      "id": "internal/logger#TestDualHandler_InfoReachesDurableSinkAtEveryVerbosityStderrOnlyAtDashV",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 168,
-      "end": 200
-    },
-    {
-      "id": "internal/logger#TestDualHandler_WarnReachesBothHalvesAtEveryVerbosity",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 202,
-      "end": 231
-    },
-    {
-      "id": "internal/logger#TestDualHandler_WarnWithUnarmedDurableSinkReachesStderrOnlyNoPanic",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 233,
-      "end": 246
-    },
-    {
-      "id": "internal/logger#TestDualHandler_EveryLevelStampsCurrentTraceID",
-      "kind": "function",
-      "file": "internal/logger/logger_test.go",
-      "start": 248,
-      "end": 281
+      "start": 179,
+      "end": 194
     },
     {
       "id": "internal/logger#TestWriteDurable_ConcurrentWarnCallsProduceOneFileAndOneTruncationMarker",
       "kind": "function",
       "file": "internal/logger/logger_test.go",
-      "start": 283,
-      "end": 319
+      "start": 196,
+      "end": 231
     },
     {
-      "id": "internal/logger_test#TestLogsDir_UnanchoredEqualsWorktreePathBased",
+      "id": "internal/logger_test#TestLogsDir_AnchorsAtAnchorPath",
       "kind": "function",
       "file": "internal/logger/logsdir_test.go",
-      "start": 16,
-      "end": 27
-    },
-    {
-      "id": "internal/logger_test#TestLogsDir_SubpathAnchoredDiffersFromWorktreePathBased",
-      "kind": "function",
-      "file": "internal/logger/logsdir_test.go",
-      "start": 29,
-      "end": 45
-    },
-    {
-      "id": "internal/logger#retentionAgeBound",
-      "kind": "const",
-      "file": "internal/logger/retention.go",
-      "start": 21,
-      "end": 21
-    },
-    {
-      "id": "internal/logger#retentionCountBound",
-      "kind": "const",
-      "file": "internal/logger/retention.go",
-      "start": 22,
-      "end": 22
+      "start": 15,
+      "end": 53
     },
     {
       "id": "internal/logger#traceFileTimestampLayout",
       "kind": "const",
       "file": "internal/logger/retention.go",
-      "start": 23,
-      "end": 23
+      "start": 20,
+      "end": 20
     },
     {
       "id": "internal/logger#traceFilePattern",
       "kind": "var",
       "file": "internal/logger/retention.go",
-      "start": 25,
-      "end": 25
+      "start": 22,
+      "end": 22
     },
     {
-      "id": "internal/logger#retentionCandidate",
+      "id": "internal/logger#TraceFilesFor",
+      "kind": "function",
+      "file": "internal/logger/retention.go",
+      "start": 24,
+      "end": 50
+    },
+    {
+      "id": "internal/logger#RetentionBounds",
       "kind": "type",
       "file": "internal/logger/retention.go",
-      "start": 27,
-      "end": 30
+      "start": 52,
+      "end": 58
+    },
+    {
+      "id": "internal/logger#DefaultRetentionBounds",
+      "kind": "function",
+      "file": "internal/logger/retention.go",
+      "start": 60,
+      "end": 63
+    },
+    {
+      "id": "internal/logger#traceGroup",
+      "kind": "type",
+      "file": "internal/logger/retention.go",
+      "start": 65,
+      "end": 69
     },
     {
       "id": "internal/logger#Sweep",
       "kind": "function",
       "file": "internal/logger/retention.go",
-      "start": 32,
-      "end": 83
+      "start": 71,
+      "end": 84
     },
     {
-      "id": "internal/logger#minInt",
+      "id": "internal/logger#SweepDir",
       "kind": "function",
       "file": "internal/logger/retention.go",
-      "start": 85,
-      "end": 90
+      "start": 86,
+      "end": 95
+    },
+    {
+      "id": "internal/logger#sweep",
+      "kind": "function",
+      "file": "internal/logger/retention.go",
+      "start": 97,
+      "end": 100
+    },
+    {
+      "id": "internal/logger#planSweep",
+      "kind": "function",
+      "file": "internal/logger/retention.go",
+      "start": 102,
+      "end": 177
+    },
+    {
+      "id": "internal/logger#removePaths",
+      "kind": "function",
+      "file": "internal/logger/retention.go",
+      "start": 179,
+      "end": 183
     },
     {
       "id": "internal/logger#deadTestPID",
       "kind": "const",
       "file": "internal/logger/retention_test.go",
-      "start": 15,
-      "end": 15
+      "start": 22,
+      "end": 22
     },
     {
       "id": "internal/logger#traceTestFileName",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 17,
-      "end": 19
+      "start": 24,
+      "end": 26
     },
     {
       "id": "internal/logger#writeTraceTestFile",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 21,
-      "end": 28
+      "start": 28,
+      "end": 39
+    },
+    {
+      "id": "internal/logger#setMtime",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 41,
+      "end": 46
     },
     {
       "id": "internal/logger#hexID",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 30,
-      "end": 32
+      "start": 48,
+      "end": 50
     },
     {
       "id": "internal/logger#assertExists",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 34,
-      "end": 39
+      "start": 52,
+      "end": 57
     },
     {
       "id": "internal/logger#assertAbsent",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 41,
-      "end": 46
+      "start": 59,
+      "end": 64
+    },
+    {
+      "id": "internal/logger#testBounds",
+      "kind": "var",
+      "file": "internal/logger/retention_test.go",
+      "start": 66,
+      "end": 66
+    },
+    {
+      "id": "internal/logger#TestDefaultRetentionBounds",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 68,
+      "end": 77
     },
     {
       "id": "internal/logger#TestSweep_AgeBound",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 48,
-      "end": 62
+      "start": 79,
+      "end": 95
     },
     {
-      "id": "internal/logger#TestSweep_CountBound",
+      "id": "internal/logger#TestSweepDir_DryRunListsWhatApplyRemoves",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 64,
-      "end": 92
+      "start": 97,
+      "end": 134
+    },
+    {
+      "id": "internal/logger#TestSweep_CountBoundKeepsNewestGroupsWhole",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 136,
+      "end": 166
+    },
+    {
+      "id": "internal/logger#TestSweep_LiveGroupKeptRegardlessOfAgeAndBudget",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 168,
+      "end": 194
+    },
+    {
+      "id": "internal/logger#TestSweep_LongRunningStepSurvivesByMtime",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 196,
+      "end": 226
+    },
+    {
+      "id": "internal/logger#TestSweep_AgeBoundOverridesCountBudgetButNotLiveness",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 228,
+      "end": 246
+    },
+    {
+      "id": "internal/logger#TestSweep_StatFailureFallsBackToFilenameTimestamp",
+      "kind": "function",
+      "file": "internal/logger/retention_test.go",
+      "start": 248,
+      "end": 275
     },
     {
       "id": "internal/logger#TestSweep_GrammarScope",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 94,
-      "end": 113
+      "start": 277,
+      "end": 305
     },
     {
       "id": "internal/logger#TestSweep_DeleteFailureTolerance",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 115,
-      "end": 134
+      "start": 307,
+      "end": 327
     },
     {
       "id": "internal/logger#TestSweep_EmptyOrAbsentDirectory",
       "kind": "function",
       "file": "internal/logger/retention_test.go",
-      "start": 136,
-      "end": 151
-    },
-    {
-      "id": "internal/logger#TestSweep_LivenessSkipsSelfProcess",
-      "kind": "function",
-      "file": "internal/logger/retention_test.go",
-      "start": 153,
-      "end": 163
-    },
-    {
-      "id": "internal/logger#TestSweep_LivenessDeletesDeadPID",
-      "kind": "function",
-      "file": "internal/logger/retention_test.go",
-      "start": 165,
-      "end": 175
-    },
-    {
-      "id": "internal/logger#TestSweep_LiveSkipDoesNotConsumeCountBudget",
-      "kind": "function",
-      "file": "internal/logger/retention_test.go",
-      "start": 177,
-      "end": 198
+      "start": 329,
+      "end": 348
     },
     {
       "id": "internal/logger#sinkMaxBytes",
       "kind": "const",
       "file": "internal/logger/sink.go",
-      "start": 25,
-      "end": 25
+      "start": 20,
+      "end": 20
     },
     {
       "id": "internal/logger#LogsDir",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 27,
-      "end": 35
+      "start": 22,
+      "end": 27
+    },
+    {
+      "id": "internal/logger#LogsDirAt",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 29,
+      "end": 33
     },
     {
       "id": "internal/logger#sinkHeader",
       "kind": "type",
       "file": "internal/logger/sink.go",
-      "start": 37,
-      "end": 43
+      "start": 35,
+      "end": 41
     },
     {
       "id": "internal/logger#headerOnce",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 45,
-      "end": 45
+      "start": 43,
+      "end": 43
     },
     {
       "id": "internal/logger#header",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 46,
-      "end": 46
+      "start": 44,
+      "end": 44
     },
     {
       "id": "internal/logger#armHeader",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 48,
-      "end": 55
+      "start": 46,
+      "end": 56
     },
     {
       "id": "internal/logger#Arm",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 57,
-      "end": 60
+      "start": 58,
+      "end": 66
     },
     {
-      "id": "internal/logger#sinkOnce",
+      "id": "internal/logger#sinkArmed",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 62,
-      "end": 62
+      "start": 68,
+      "end": 72
     },
     {
       "id": "internal/logger#sinkPath",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 63,
-      "end": 63
+      "start": 73,
+      "end": 73
     },
     {
       "id": "internal/logger#sinkOK",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 64,
-      "end": 64
+      "start": 74,
+      "end": 74
     },
     {
       "id": "internal/logger#sinkDirOverride",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 65,
-      "end": 65
+      "start": 75,
+      "end": 75
+    },
+    {
+      "id": "internal/logger#sinkDir",
+      "kind": "var",
+      "file": "internal/logger/sink.go",
+      "start": 76,
+      "end": 76
+    },
+    {
+      "id": "internal/logger#sinkAnchorPath",
+      "kind": "var",
+      "file": "internal/logger/sink.go",
+      "start": 77,
+      "end": 77
     },
     {
       "id": "internal/logger#sinkMu",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 66,
-      "end": 66
+      "start": 78,
+      "end": 78
     },
     {
       "id": "internal/logger#sinkBytesWritten",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 67,
-      "end": 67
+      "start": 79,
+      "end": 79
     },
     {
       "id": "internal/logger#sinkTruncated",
       "kind": "var",
       "file": "internal/logger/sink.go",
-      "start": 68,
-      "end": 68
+      "start": 80,
+      "end": 80
     },
     {
       "id": "internal/logger#ensureDurableSink",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 70,
-      "end": 138
+      "start": 82,
+      "end": 97
+    },
+    {
+      "id": "internal/logger#armDurableSinkLocked",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 99,
+      "end": 144
+    },
+    {
+      "id": "internal/logger#resolveSinkDirLocked",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 146,
+      "end": 171
+    },
+    {
+      "id": "internal/logger#SinkArmState",
+      "kind": "type",
+      "file": "internal/logger/sink.go",
+      "start": 173,
+      "end": 183
+    },
+    {
+      "id": "internal/logger#CurrentSinkArmState",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 185,
+      "end": 196
+    },
+    {
+      "id": "internal/logger#TraceFile",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 198,
+      "end": 208
+    },
+    {
+      "id": "internal/logger#TraceDir",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 210,
+      "end": 222
+    },
+    {
+      "id": "internal/logger#isLymWorktree",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 224,
+      "end": 236
     },
     {
       "id": "internal/logger#headerLine",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 140,
-      "end": 156
+      "start": 238,
+      "end": 254
     },
     {
       "id": "internal/logger#writeDurable",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 158,
-      "end": 181
+      "start": 256,
+      "end": 277
     },
     {
       "id": "internal/logger#appendToSink",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 183,
-      "end": 193
+      "start": 279,
+      "end": 289
+    },
+    {
+      "id": "internal/logger#resetDurableSinkLocked",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 291,
+      "end": 305
     },
     {
       "id": "internal/logger#SetDurableSinkDir",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 195,
-      "end": 208
+      "start": 307,
+      "end": 315
+    },
+    {
+      "id": "internal/logger#SetDurableSinkDirWithWorktreeRoot",
+      "kind": "function",
+      "file": "internal/logger/sink.go",
+      "start": 317,
+      "end": 330
     },
     {
       "id": "internal/logger#NotifyExit",
       "kind": "function",
       "file": "internal/logger/sink.go",
-      "start": 210,
-      "end": 216
+      "start": 332,
+      "end": 338
+    },
+    {
+      "id": "internal/logger_test#TestMain",
+      "kind": "function",
+      "file": "internal/logger/sink_callsite_integration_test.go",
+      "start": 23,
+      "end": 29
+    },
+    {
+      "id": "internal/logger_test#initPlainGitRepo",
+      "kind": "function",
+      "file": "internal/logger/sink_callsite_integration_test.go",
+      "start": 31,
+      "end": 43
+    },
+    {
+      "id": "internal/logger_test#armFallbackSinkFrom",
+      "kind": "function",
+      "file": "internal/logger/sink_callsite_integration_test.go",
+      "start": 45,
+      "end": 55
+    },
+    {
+      "id": "internal/logger_test#TestDurableSink_CwdFallbackFollowsLymOwnership",
+      "kind": "function",
+      "file": "internal/logger/sink_callsite_integration_test.go",
+      "start": 57,
+      "end": 107
     },
     {
       "id": "internal/logger#sinkTestFilePattern",
       "kind": "var",
       "file": "internal/logger/sink_test.go",
-      "start": 19,
-      "end": 19
+      "start": 26,
+      "end": 26
     },
     {
       "id": "internal/logger#listSinkDirFiles",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 21,
-      "end": 34
+      "start": 28,
+      "end": 41
     },
     {
       "id": "internal/logger#readSinkFirstLine",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 36,
-      "end": 44
+      "start": 43,
+      "end": 51
     },
     {
-      "id": "internal/logger#TestEnsureDurableSink_DebugOnlyNeverOpensFile",
+      "id": "internal/logger#readSoleSinkFile",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 46,
-      "end": 53
+      "start": 53,
+      "end": 65
     },
     {
-      "id": "internal/logger#TestEnsureDurableSink_CreatesExactlyOneFileWithHeaderFirstLine",
+      "id": "internal/logger#TestEnsureDurableSink_CreatesOneNamedFileWithHeader",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 55,
-      "end": 76
+      "start": 67,
+      "end": 154
     },
     {
-      "id": "internal/logger#TestEnsureDurableSink_FilenameGrammarAndFields",
+      "id": "internal/logger#TestEnsureDurableSink_AdoptedTraceIDCannotEscapeTheLogsDirectory",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 78,
-      "end": 106
+      "start": 156,
+      "end": 199
     },
     {
-      "id": "internal/logger#TestEnsureDurableSink_SeamPathLeavesWorktreeRootEmpty",
+      "id": "internal/logger#TestSetDurableSinkDirWithWorktreeRoot_AfterArmDoesNotMoveAlreadyOpenedFile",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 108,
-      "end": 117
+      "start": 201,
+      "end": 229
+    },
+    {
+      "id": "internal/logger#TestEnsureDurableSink_ConcurrentRedirectIsRaceFree",
+      "kind": "function",
+      "file": "internal/logger/sink_test.go",
+      "start": 231,
+      "end": 269
     },
     {
       "id": "internal/logger#TestArm_ExplicitVsImplicitProduceIdenticalStaticHeaderFields",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 119,
-      "end": 142
+      "start": 271,
+      "end": 296
     },
     {
-      "id": "internal/logger#TestNotifyExit_ZeroCodeNeverOpensSink",
+      "id": "internal/logger#TestSinkArmTriggers",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 144,
-      "end": 153
-    },
-    {
-      "id": "internal/logger#TestNotifyExit_NonZeroCodeOpensSinkWithHeaderOnly",
-      "kind": "function",
-      "file": "internal/logger/sink_test.go",
-      "start": 155,
-      "end": 169
+      "start": 298,
+      "end": 339
     },
     {
       "id": "internal/logger#countMarkerLines",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 171,
-      "end": 179
+      "start": 341,
+      "end": 349
     },
     {
       "id": "internal/logger#TestWriteDurable_SizeCapStopsWritesAfterSingleTruncationMarker",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 181,
-      "end": 214
+      "start": 351,
+      "end": 386
     },
     {
       "id": "internal/logger#TestWriteDurable_SurvivesLogsDirRenameMidProcess",
       "kind": "function",
       "file": "internal/logger/sink_test.go",
-      "start": 216,
-      "end": 272
+      "start": 388,
+      "end": 438
     },
     {
-      "id": "internal/logger#Span",
-      "kind": "type",
-      "file": "internal/logger/span.go",
-      "start": 10,
-      "end": 15
-    },
-    {
-      "id": "internal/logger#StartSpan",
+      "id": "internal/logger#TestIsLymWorktree_GatesTheCwdAnchoredFallback",
       "kind": "function",
-      "file": "internal/logger/span.go",
-      "start": 17,
-      "end": 22
+      "file": "internal/logger/sink_test.go",
+      "start": 440,
+      "end": 476
     },
     {
-      "id": "internal/logger#Span.Child",
-      "kind": "method",
-      "file": "internal/logger/span.go",
-      "start": 24,
-      "end": 29
-    },
-    {
-      "id": "internal/logger#Span.End",
-      "kind": "method",
-      "file": "internal/logger/span.go",
-      "start": 31,
-      "end": 39
-    },
-    {
-      "id": "internal/logger#Span.Debug",
-      "kind": "method",
-      "file": "internal/logger/span.go",
-      "start": 41,
-      "end": 44
-    },
-    {
-      "id": "internal/logger#Span.Info",
-      "kind": "method",
-      "file": "internal/logger/span.go",
-      "start": 46,
-      "end": 49
-    },
-    {
-      "id": "internal/logger#Span.Warn",
-      "kind": "method",
-      "file": "internal/logger/span.go",
-      "start": 51,
-      "end": 54
-    },
-    {
-      "id": "internal/logger#TestSpan_NestingProducesDottedPath",
+      "id": "internal/logger#TestTraceFileAndDir_EmptyWithoutSink",
       "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 17,
-      "end": 32
+      "file": "internal/logger/sink_test.go",
+      "start": 478,
+      "end": 489
     },
     {
-      "id": "internal/logger#TestSpan_EndDoesNotCorruptSiblingSpan",
+      "id": "internal/logger#TestTraceFile_ArmsOnceAndReturnsStablePath",
       "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 34,
-      "end": 54
+      "file": "internal/logger/sink_test.go",
+      "start": 491,
+      "end": 513
     },
     {
-      "id": "internal/logger#TestSpan_UnendedChildDoesNotCorruptSiblingPath",
+      "id": "internal/logger#TestTraceDir_MatchesOverrideAndCreatesNothing",
       "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 56,
-      "end": 75
+      "file": "internal/logger/sink_test.go",
+      "start": 515,
+      "end": 527
     },
     {
-      "id": "internal/logger#TestSpan_EndWithErrorRecordsErrorText",
+      "id": "internal/logger#TestEnsureDurableSink_ArmingDoesNotSweep",
       "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 77,
-      "end": 94
+      "file": "internal/logger/sink_test.go",
+      "start": 529,
+      "end": 543
     },
     {
-      "id": "internal/logger#TestSpan_OpenCloseRecordsAbsentFromDurableSink",
-      "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 96,
-      "end": 124
-    },
-    {
-      "id": "internal/logger#TestSpan_EndWithErrorReachesDurableSink",
-      "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 126,
-      "end": 149
-    },
-    {
-      "id": "internal/logger#TestSpan_InfoCarriesSpanPathIntoDurableSink",
-      "kind": "function",
-      "file": "internal/logger/span_test.go",
-      "start": 151,
-      "end": 177
+      "id": "internal/logger#TraceIDEnv",
+      "kind": "const",
+      "file": "internal/logger/trace.go",
+      "start": 16,
+      "end": 18
     },
     {
       "id": "internal/logger#traceOnce",
       "kind": "var",
       "file": "internal/logger/trace.go",
-      "start": 18,
-      "end": 18
+      "start": 20,
+      "end": 20
     },
     {
       "id": "internal/logger#traceID",
       "kind": "var",
       "file": "internal/logger/trace.go",
-      "start": 19,
-      "end": 19
+      "start": 21,
+      "end": 21
+    },
+    {
+      "id": "internal/logger#traceIDPattern",
+      "kind": "var",
+      "file": "internal/logger/trace.go",
+      "start": 23,
+      "end": 33
     },
     {
       "id": "internal/logger#mintTraceID",
       "kind": "function",
       "file": "internal/logger/trace.go",
-      "start": 21,
-      "end": 28
-    },
-    {
-      "id": "internal/logger#resolveTraceID",
-      "kind": "function",
-      "file": "internal/logger/trace.go",
-      "start": 30,
+      "start": 35,
       "end": 42
     },
     {
-      "id": "internal/logger#TraceID",
+      "id": "internal/logger#NewTraceID",
       "kind": "function",
       "file": "internal/logger/trace.go",
       "start": 44,
       "end": 48
     },
     {
-      "id": "internal/logger#MintOrAdoptAndExport",
+      "id": "internal/logger#adoptOrMintTraceID",
       "kind": "function",
       "file": "internal/logger/trace.go",
       "start": 50,
-      "end": 61
+      "end": 62
+    },
+    {
+      "id": "internal/logger#resolveTraceID",
+      "kind": "function",
+      "file": "internal/logger/trace.go",
+      "start": 64,
+      "end": 72
+    },
+    {
+      "id": "internal/logger#TraceID",
+      "kind": "function",
+      "file": "internal/logger/trace.go",
+      "start": 74,
+      "end": 78
+    },
+    {
+      "id": "internal/logger#MintOrAdoptAndExport",
+      "kind": "function",
+      "file": "internal/logger/trace.go",
+      "start": 80,
+      "end": 89
     },
     {
       "id": "internal/logger#traceIDHexPattern",
       "kind": "var",
       "file": "internal/logger/trace_test.go",
-      "start": 14,
-      "end": 14
+      "start": 18,
+      "end": 18
     },
     {
       "id": "internal/logger#resetTraceState",
       "kind": "function",
       "file": "internal/logger/trace_test.go",
-      "start": 16,
-      "end": 25
+      "start": 20,
+      "end": 29
     },
     {
-      "id": "internal/logger#TestMintOrAdoptAndExport_AdoptsSetEnvVarVerbatim",
+      "id": "internal/logger#TestTraceID_AdoptsOnlyMintedAlphabetValuesElseMints",
       "kind": "function",
       "file": "internal/logger/trace_test.go",
-      "start": 27,
-      "end": 36
+      "start": 31,
+      "end": 116
     },
     {
-      "id": "internal/logger#TestMintOrAdoptAndExport_UnsetEnvVarMints",
+      "id": "internal/logger#assertTraceIDAdoption",
       "kind": "function",
       "file": "internal/logger/trace_test.go",
-      "start": 38,
-      "end": 48
-    },
-    {
-      "id": "internal/logger#TestMintOrAdoptAndExport_EmptyAndWhitespaceOnlyTreatedAsUnset",
-      "kind": "function",
-      "file": "internal/logger/trace_test.go",
-      "start": 50,
-      "end": 70
-    },
-    {
-      "id": "internal/logger#TestTraceID_LazyPathMintsWithNoPriorCall",
-      "kind": "function",
-      "file": "internal/logger/trace_test.go",
-      "start": 72,
-      "end": 82
-    },
-    {
-      "id": "internal/logger#TestMintOrAdoptAndExport_PropagatesExportedValueToEnv",
-      "kind": "function",
-      "file": "internal/logger/trace_test.go",
-      "start": 84,
-      "end": 94
+      "start": 118,
+      "end": 134
     }
   ]
 }

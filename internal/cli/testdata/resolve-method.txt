@@ -9,11 +9,11 @@ $ quarry resolve internal/logger#dualHandler.Handle
       "id": "internal/logger#dualHandler.Handle",
       "kind": "method",
       "file": "internal/logger/logger.go",
-      "start": 216,
-      "sigend": 222,
-      "end": 239,
+      "start": 192,
+      "sigend": 199,
+      "end": 216,
       "signature": "func (d dualHandler) Handle(ctx context.Context, record slog.Record) error",
-      "doc": "Handle implements slog.Handler by independently re-checking each half's own Enabled and\ndelegating only to the halves that pass -- see the dualHandler doc comment for why this\nindependent re-check, rather than a single shared gate, is load-bearing.\nrecord.Clone() is used for all but the last delegate because slog.Record documents that a Record\npassed to more than one Handler must be cloned for each use beyond the first, since its internal\nsmall-attrs storage may otherwise be shared."
+      "doc": "Handle implements slog.Handler by re-checking each half's own Enabled before delegating.\nIt delegates only to the halves that pass.\nA single shared gate would leak an Info record to stderr at the default Warn threshold.\nThe stderr half's own Enabled rejects an Info record at that threshold.\nEach delegate gets its own record.Clone().\nslog.Record documents that a Record passed to more than one Handler must be cloned for each use beyond the first;\nits internal small-attrs storage may otherwise be shared."
     }
   ]
 }

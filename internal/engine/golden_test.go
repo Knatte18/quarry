@@ -1,8 +1,9 @@
-// golden_test.go pins Repo.TOC's output against two real targets in a Loomyard checkout at
-// loomyardPin, taken from the rewrite plan's own §4 examples: the render directory as a directory
-// target with default options, and that directory's layout.go source file as a file target. Both
-// cases are gated by loomyardRepo (loomyard_test.go) and skip together with the rest of the
-// Loomyard suite on a machine with no checkout, or one at the wrong commit fails loudly instead —
+// golden_test.go pins Repo.TOC's output against two real targets in a Loomyard checkout at loomyardPin:
+// the render directory as a directory target with default options,
+// and that directory's types.go source file as a file target.
+// Both cases are gated by loomyardRepo (loomyard_test.go).
+// They skip with the rest of the Loomyard suite on a machine with no checkout.
+// They fail loudly on a machine whose checkout is at the wrong commit;
 // see that helper's own doc comment for why the two are not symmetric.
 //
 // Under the "-update" flag (also declared in loomyard_test.go) each case rewrites its own committed
@@ -34,18 +35,18 @@ func TestGolden_LoomyardRenderDir(t *testing.T) {
 	compareGolden(t, "render-dir.json", got)
 }
 
-// TestGolden_LoomyardRenderLayoutFile compares
-// Repo.TOC("internal/reedengine/render/layout.go", TOCOptions{}) — a file target, whose one Files
-// entry therefore carries Symbols — against the committed render-layout-file.json.
-func TestGolden_LoomyardRenderLayoutFile(t *testing.T) {
+// TestGolden_LoomyardRenderTypesFile compares
+// Repo.TOC("internal/reedengine/render/types.go", TOCOptions{}) — a file target, whose one Files
+// entry therefore carries Symbols — against the committed render-types-file.json.
+func TestGolden_LoomyardRenderTypesFile(t *testing.T) {
 	repoRoot := loomyardRepo(t)
 	r := openRepo(t, repoRoot)
 
-	got, err := r.TOC("internal/reedengine/render/layout.go", TOCOptions{})
+	got, err := r.TOC("internal/reedengine/render/types.go", TOCOptions{})
 	if err != nil {
-		t.Fatalf(`TOC("internal/reedengine/render/layout.go", TOCOptions{}) failed: %v`, err)
+		t.Fatalf(`TOC("internal/reedengine/render/types.go", TOCOptions{}) failed: %v`, err)
 	}
-	compareGolden(t, "render-layout-file.json", got)
+	compareGolden(t, "render-types-file.json", got)
 }
 
 // TestGolden_LoomyardParentDirDepthZero asserts the shape of a subdirectory entry at depth zero,

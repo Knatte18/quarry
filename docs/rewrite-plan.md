@@ -91,7 +91,7 @@ Every command, every surface, the same shape:
   view of the same data.
 
 The byte-level record of every output shape is `internal/cli/testdata/`, pinned by
-`internal/cli`'s golden tests against Loomyard `72c23d9`.
+`internal/cli`'s golden tests against Loomyard `d9c0253a0f76392a3d08777852d448bfb1adb851`.
 
 ## 5. The queries
 

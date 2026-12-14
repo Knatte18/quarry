@@ -2,8 +2,9 @@
 
 Every `.txt` file in this directory is one real invocation of the rewritten `quarry` CLI, run
 in-process (`internal/cli/after_test.go`'s `TestAfterGoldens`) against a Loomyard checkout at HEAD
-`72c23d9`
-— the same checkout and commit the "before" side and `docs/rewrite-plan.md` §4 were taken from.
+`d9c0253a0f76392a3d08777852d448bfb1adb851`.
+The "before" side was taken at an earlier Loomyard commit,
+so where Loomyard changed in between, the two sides answer over different source.
 The table now spans four verbs — `toc`, `resolve`, `expand`, and `glyphs` — not `toc` alone.
 No absolute path is recorded here: the checkout is identified by name and pin only.
 
@@ -40,7 +41,7 @@ claim rather than an assertion.
 | *(none)* | `glyphs-dir-text.txt` | 0 | new: the lossless text view of `glyphs-dir.txt`'s query |
 | *(none)* | `glyphs-file.txt` | 0 | new: `glyphs internal/logger/logger.go`, the flat planner index over a single file |
 | *(none)* | `glyphs-file-text.txt` | 0 | new: the lossless text view of `glyphs-file.txt`'s query |
-| *(none)* | `toc-view-glyphs-depth.txt` | 0 | new: `toc --text --view glyphs --depth 1 internal/boardengine` — a direct `toc --view glyphs` invocation rather than the frozen `glyphs` preset, because the preset is fixed at `--depth all` and rejects `--depth`; it targets `internal/boardengine` rather than `internal/logger` because at this pin `internal/logger` has no subdirectory carrying Go files, so it cannot exercise a depth cut, while `internal/boardengine` does; and it is the one new golden in text form only, because the JSON form of the same 172-symbol answer runs to roughly 1,200 lines against this table's own size bound |
+| *(none)* | `toc-view-glyphs-depth.txt` | 0 | new: `toc --text --view glyphs --depth 1 internal/boardengine` — a direct `toc --view glyphs` invocation rather than the frozen `glyphs` preset, because the preset is fixed at `--depth all` and rejects `--depth`; it targets `internal/boardengine` rather than `internal/logger` because at this pin `internal/logger` has no subdirectory carrying Go files, so it cannot exercise a depth cut, while `internal/boardengine` does; and it is the one new golden in text form only, because the JSON form of the same answer runs several times longer than the text form, against this table's own size bound |
 
 **The compact view is gone, not replaced.**
 It was the lossy one-sentence-per-file view whose precision loss (0.96 to 0.82,
@@ -120,7 +121,7 @@ frozen record — the before-side files this table's left column names are still
 Regenerating them is:
 
 ```
-LADDER_LOOMYARD_REPO=<checkout pinned at 72c23d9> go test ./internal/cli/ -run TestAfter -update
+LADDER_LOOMYARD_REPO=<checkout pinned at d9c0253a0f76392a3d08777852d448bfb1adb851> go test ./internal/cli/ -run TestAfter -update
 ```
 
 Each `.txt` file is exactly the invocation line (`$ quarry <verb> ...`), a blank line,
