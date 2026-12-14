@@ -5,13 +5,10 @@
 //
 // Every case builds its entries from string literals in this file, feeds them to the pure Delta
 // method (never DeltaGit: these are in-memory byte pairs, not a git checkout), wraps the answer
-// with two fixed revision strings, and renders both output views. Under this package's own
-// "-update" flag (declared here, once, following the three existing precedents in this repository —
-// internal/engine/loomyard_test.go, internal/cli/loomyard_test.go and
-// internal/mcpserver/toc_golden_test.go — each already declares its own flag.Bool of the same name
-// because each package's tests build their own binary, so a same-named flag in this package is not
-// a conflict) each case rewrites its committed golden from the current run instead of comparing
-// against it.
+// with two fixed revision strings, and renders both output views.
+// Under this package's own "-update" flag, each case rewrites its committed golden instead of comparing against it.
+// The flag is declared here once, following internal/engine/loomyard_test.go and internal/cli/loomyard_test.go:
+// each package's tests build their own binary, so a same-named flag in this package is not a conflict.
 //
 // These fourteen files can only be produced this way, by running "go test ./quarry/ -run
 // TestDeltaGolden -update" against this file's own entries. A hand-written golden pins bytes

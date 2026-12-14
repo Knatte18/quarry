@@ -87,7 +87,7 @@ representation.
 
 ## What quarry emits on the wire
 
-Measured on `toc_dir internal/logger` through `cmd/quarry-mcp`:
+Measured on `toc_dir internal/logger` through quarry's MCP server:
 
 ```
 wire line          11 356 bytes
@@ -95,7 +95,7 @@ content[0].text     5 501 bytes   the whole JSON document, as a STRING
 structuredContent   5 491 bytes   the same JSON document, as an OBJECT
 ```
 
-The payload is sent twice. The MCP go-sdk emits `structuredContent` when a tool declares an
+The payload is sent twice. The MCP Go SDK emits `structuredContent` when a tool declares an
 `outputSchema` — all seven quarry tools do — and *also* serializes it into a text block for clients
 that predate or ignore that field. This is the spec's own backwards-compatibility recommendation, not
 an SDK defect.

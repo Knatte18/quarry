@@ -38,10 +38,10 @@ The tree-sitter backend is a cgo binding,
 so `go build`, `go run`, `go install` and `go test` need `CGO_ENABLED=1` and a C toolchain;
 a `CGO_ENABLED=0` build fails with an error naming that requirement.
 
-Install the CLI and the MCP server from a checkout into your Go bin directory:
+Install the CLI from a checkout into your Go bin directory:
 
 ```
-go install ./cmd/quarry ./cmd/quarry-mcp
+go install ./cmd/quarry
 ```
 
 `go build ./cmd/quarry` fails at the repository root,
@@ -103,35 +103,6 @@ a `toc` or `glyphs` target that is not found,
 a `toc`, `glyphs` or `delta` target outside the repository,
 and an `expand` glyph that is malformed or names something other than a type.
 A usage or internal error writes the envelope too.
-
-## MCP server
-
-`cmd/quarry-mcp` is a stdio MCP server over the same engine.
-It exposes one tool, `toc`, with three arguments:
-`target`, a repository-relative path, where `""` or `.` is the root;
-`depth`, where `-1` recurses to the bottom of the tree;
-and `symbols`.
-The server discovers the repository root from its working directory, the way the CLI does,
-and `--root <path>` overrides that.
-
-The repository ships a configuration at `.mcp.json`,
-so a client that reads project-scope MCP configuration needs no setup.
-That configuration starts the server with `go run ./cmd/quarry-mcp`, which recompiles on every start;
-because the binary links tree-sitter through cgo, a start after a change takes seconds rather than milliseconds.
-
-For a faster start, build the binary once:
-
-```
-go build -o quarry-mcp ./cmd/quarry-mcp
-```
-
-and point the configuration at it instead of `go run`:
-
-```json
-"command": "./quarry-mcp"
-```
-
-Once `go install` has put `quarry-mcp` on your `PATH`, `"command": "quarry-mcp"` works from any repository.
 
 ## Go API
 

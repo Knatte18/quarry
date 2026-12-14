@@ -2,7 +2,7 @@ You are investigating an open, unresolved question about a Go tool called "quarr
 
 ## Background
 
-Quarry is an MCP server (cmd/quarry-mcp, engine in internal/quarryengine) that gives an LLM coding agent LSP/tree-sitter-backed code-intelligence tools instead of relying on grep/Read: `toc_dir`, `toc_file`, `textDocument_definition`, `textDocument_references`, `workspace_symbol`, `impact`, and `assert_no_callers` (the canonical seven — see internal/quarryengine and bench/loomyard-eval/ladder/internal/ladder/ladder.go's `QuarryTools` constant for the authoritative list).
+Quarry is an MCP server (engine in internal/quarryengine) that gives an LLM coding agent LSP/tree-sitter-backed code-intelligence tools instead of relying on grep/Read: `toc_dir`, `toc_file`, `textDocument_definition`, `textDocument_references`, `workspace_symbol`, `impact`, and `assert_no_callers` (the canonical seven — see internal/quarryengine and bench/loomyard-eval/ladder/internal/ladder/ladder.go's `QuarryTools` constant for the authoritative list).
 
 There is a homegrown benchmark, the "loomyard-eval capability ladder" at bench/loomyard-eval/ladder/, that dispatches real Claude Code agent sessions against a pinned commit of a separate codebase (Loomyard, checked out as a sibling repo at ~/Code/loomyard/wts/loomyard) with different tool allowlists, and scores recall/precision/cost per config. Read bench/loomyard-eval/ladder/README.md for the harness's full design.
 

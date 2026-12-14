@@ -2,7 +2,7 @@
 
 Research report, 2026-09-01. Grounded in: the three benchmark rounds (scout-vs-grep n=1 docs, the
 2026-08-30 45-run ladder, the 2026-09-01 task-05 ladder), the ladder harness and task files, the
-`internal/quarryengine` + `internal/mcpserver` implementations, read-only inspection of the Loomyard
+`internal/quarryengine` + MCP server implementations, read-only inspection of the Loomyard
 target codebase, and external published work (references at the bottom). Scope per the operator's
 follow-up: not only "is there an untested condition where quarry separates on correctness," but also
 "how could quarry itself be rewritten to be more effective."

@@ -18,8 +18,7 @@ moment. Quarry reads; it never edits.
 
 Surfaces, in order of importance: the `glyph` package (importable without the engine, Loomyard's
 plan parser first); the `quarry/` Go facade (the primary consumer is Go code, never the LLM);
-the CLI (same queries, JSON out, exit codes for gates); MCP (`cmd/quarry-mcp`, a thin mirror —
-only the tools a ladder cell measures, `toc` first).
+the CLI (same queries, JSON out, exit codes for gates).
 
 ## 2. The measured record
 
@@ -88,8 +87,8 @@ Every command, every surface, the same shape:
   rule forbids outside package `glyph`. The round trip is made two ways instead: a symbol entry's
   `id` is already a glyph, and a file or directory entry's self glyph is built from its path with
   the `Self` constructor.
-- **JSON is the contract** for CLI and facade; the MCP `content[].text` block is a lossless text
-  view of the same data. MCP spells whole-tree depth `-1` where the CLI says `--depth all`.
+- **JSON is the contract** for CLI and facade; the CLI's `--text` output is a lossless text
+  view of the same data.
 
 The byte-level record of every output shape is `internal/cli/testdata/`, pinned by
 `internal/cli`'s golden tests against Loomyard `72c23d9`.
@@ -197,8 +196,9 @@ cached); `delta` between the changed files' before and after versions, so a revi
 symbol-table change instead of a textual diff; documentation drift; repository invariants
 (every package a doc, every exported symbol a doc).
 
-**LLM use:** only through the same surfaces, and only tools a ladder cell measures. The
-planner's settled set is `toc` plus Loomyard's validator; everything else is a ladder question.
+**LLM use:** only through the same surfaces.
+The planner's settled set is `toc` plus Loomyard's validator;
+everything else is a ladder question.
 
 Loomyard's own adoption (planparser imports `glyph`, the format's spelling changes) is work in
 Loomyard's repository — see `docs/roadmap.md`.

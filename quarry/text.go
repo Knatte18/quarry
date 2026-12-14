@@ -1,7 +1,7 @@
-// text.go declares RenderText, the lossless text view the MCP transport (T6) will put inside a
-// content[].text block: the same information as RenderJSON, with no keys, no defaults, and prose
-// left intact. The grammar this file implements is fixed in full by _mill/discussion.md's
-// text-view-grammar decision, which this file follows to the character.
+// text.go declares RenderText, the lossless text view the CLI prints under --text:
+// the same information as RenderJSON, with no keys, no defaults, and prose left intact.
+// The grammar this file implements is fixed in full by _mill/discussion.md's text-view-grammar decision.
+// This file follows that decision to the character.
 
 package quarry
 
