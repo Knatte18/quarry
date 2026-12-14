@@ -164,7 +164,7 @@ func tupleSetDiff(want, got []spanTuple) (missing, extra []spanTuple) {
 // A Go unit is looked up through symbolsOfUnit as above.
 // A C# unit is looked up through one scanCSharp result shared by every C# unit, built on first need.
 // A Python unit is looked up through the Python unit lookup over one listPython result, built the same way.
-// A TypeScript unit is its file, looked up through the TypeScript unit lookup.
+// A TypeScript or Rust unit is its file, looked up through the file unit lookup.
 func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 	t.Helper()
 
@@ -207,8 +207,8 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 				}
 			}
 			lookupSyms = listing.symbols(unit, files)
-		case glyph.TypeScript:
-			lookupSyms = typeScriptUnitSymbols(unit, files)
+		case glyph.TypeScript, glyph.Rust:
+			lookupSyms = fileUnitSymbols(unit, files)
 		default:
 			var err error
 			if lookupSyms, err = r.symbolsOfUnit(unit, ig, files); err != nil {

@@ -21,6 +21,7 @@ var extensionLanguages = map[string]string{
 	".tsx": "typescript",
 	".mts": "typescript",
 	".cts": "typescript",
+	".rs":  "rust",
 }
 
 // LanguageForExtension maps a file extension to its canonical language name. ext is lowercased

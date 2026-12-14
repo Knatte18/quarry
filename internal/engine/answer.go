@@ -19,16 +19,20 @@ type Kind string
 const (
 	// KindFunction marks a free function: a Go func with no receiver, or a Python def outside a class body.
 	// A TypeScript function, and a TypeScript declarator whose value is a function or arrow function, is one too.
+	// So is a Rust fn outside a trait or impl, a signature in an extern block included.
 	KindFunction Kind = "function"
 	// KindMethod marks a function bound to a receiver, including an interface method.
-	// A Python def whose scope is a class body is one too.
+	// A Python def whose scope is a class body is one too, and so is a Rust fn in a trait or impl, with or without self.
 	KindMethod Kind = "method"
 	// KindType marks a type-level declaration.
+	// A Rust inline module is one too.
 	KindType Kind = "type"
 	// KindConst marks a package-level const declaration.
 	// A TypeScript const declarator that is not a function, and a TypeScript enum member, is one too.
+	// So is a Rust const, an associated one included.
 	KindConst Kind = "const"
-	// KindVar marks a package-level var declaration, or a TypeScript let or var declarator that is not a function.
+	// KindVar marks a package-level var declaration, a TypeScript let or var declarator that is not a function,
+	// or a Rust static.
 	KindVar Kind = "var"
 	// KindConstructor marks a C# instance, static or primary constructor, or a TypeScript class constructor.
 	KindConstructor Kind = "constructor"
@@ -43,6 +47,8 @@ const (
 	KindIndexer Kind = "indexer"
 	// KindOperator marks a C# operator or conversion operator.
 	KindOperator Kind = "operator"
+	// KindMacro marks a Rust macro_rules! macro.
+	KindMacro Kind = "macro"
 )
 
 // Status is the closed per-entry vocabulary of docs/glyph.md §5, shared by the engine's per-target
@@ -113,15 +119,16 @@ type Symbol struct {
 	// and the first line of the declaration otherwise. 1-based, inclusive.
 	Start int `json:"start"`
 	// SigEnd is the last line of the signature, 1-based and inclusive like Start and End. It is the
-	// semantic "where the body begins" line, derived per language. In every language but TypeScript it is
+	// semantic "where the body begins" line, derived per language. In every language but TypeScript and Rust it is
 	// zero — hence omitted by omitempty — for a symbol with no body at all, such as a Go type alias.
-	// A TypeScript symbol always carries the line its head ends on, which is its own last line when
+	// A TypeScript or Rust symbol always carries the line its head ends on, which is its own last line when
 	// it has no body. Every real line number is 1-based, so zero is unambiguous as the absent marker.
 	SigEnd int `json:"sigend,omitempty"`
 	// End is the last line of the declaration. 1-based, inclusive.
 	End int `json:"end"`
 	// Signature is the verbatim source text from the declaration's first byte to the start of its
 	// body-bearing child, trimmed — never reformatted, never truncated.
+	// A Rust signature leaves out a doc comment written between the item's attributes and the item.
 	Signature string `json:"signature"`
 	// Doc is the symbol's complete, untrimmed, delimiter-stripped docstring. An empty docstring is
 	// never emitted as "" — its absence is always signalled by omitting this key.
@@ -142,6 +149,7 @@ type Symbol struct {
 	// with no body at all and the body byte range is empty rather than absent. The span
 	// [DeclStart, BodyStart) is the same span SignatureCut is given, so a text comparison over the
 	// signature and a token comparison over it are over the same bytes by construction.
+	// Both leave out a Rust doc comment inside that span.
 	//
 	// The emitted key set is unchanged by this addition, which is what keeps this file's own header
 	// rule — every JSON tag here is the closed emitted key set — satisfied without a Shared Decision

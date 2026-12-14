@@ -41,9 +41,9 @@ type GitDeltaAnswer struct {
 // re-shaping, no defaulting, exactly as the existing three query methods on this facade do.
 // An entry's BeforeUnit and AfterUnit are read for .go and .py paths only;
 // a .cs entry's symbols carry the namespaces their declarations sit in,
-// and a .ts, .mts, .cts or .tsx entry's unit is its path on both sides, whatever units it carries.
+// and a .ts, .mts, .cts, .tsx or .rs entry's unit is its path on both sides, whatever units it carries.
 // A .py entry whose unit is empty or not a Python unit contributes no symbols from that side, which is then lossy,
-// and so does a TypeScript entry whose path the TypeScript alphabet cannot spell.
+// and so does a TypeScript or Rust entry whose path its language's alphabet cannot spell.
 func (r *Repo) Delta(entries []DeltaEntry) (DeltaAnswer, error) {
 	return r.engine.Delta(entries)
 }
@@ -65,8 +65,8 @@ func (r *Repo) Delta(entries []DeltaEntry) (DeltaAnswer, error) {
 // An added or removed __init__.py therefore reports no change for the untouched modules below it.
 // Their units change all the same.
 // A changed .py file whose unit changes between the sides reports its symbols deleted and created, never renamed.
-// A TypeScript entry's unit is its path, read from no listing,
-// so the symbols of a renamed or moved TypeScript file are reported deleted and created, never renamed.
+// A TypeScript or Rust entry's unit is its path, read from no listing,
+// so the symbols of a renamed or moved file of either language are reported deleted and created, never renamed.
 //
 // Every error from the git layer is returned unchanged, so the facade's own aliased sentinels
 // (ErrNotARepository, ErrRootNotTopLevel, ErrUnknownRevision) and typed errors (RootNotTopLevelError,

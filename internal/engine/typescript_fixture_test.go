@@ -81,29 +81,29 @@ func TestRoundTrip_TypeScriptCheckout(t *testing.T) {
 	visit(root)
 }
 
-// typeScriptRow is one symbol's id, kind and span as a table of contents lists it.
-type typeScriptRow struct {
+// symbolRow is one symbol's id, kind and span as a table of contents lists it.
+type symbolRow struct {
 	id                 string
 	kind               Kind
 	start, sigEnd, end int
 }
 
-// typeScriptRows returns the id, kind and span of every symbol entry lists.
-func typeScriptRows(entry FileEntry) []typeScriptRow {
+// symbolRows returns the id, kind and span of every symbol entry lists.
+func symbolRows(entry FileEntry) []symbolRow {
 	if entry.Symbols == nil {
 		return nil
 	}
-	rows := make([]typeScriptRow, len(*entry.Symbols))
+	rows := make([]symbolRow, len(*entry.Symbols))
 	for i, sym := range *entry.Symbols {
-		rows[i] = typeScriptRow{id: sym.ID, kind: sym.Kind, start: sym.Start, sigEnd: sym.SigEnd, end: sym.End}
+		rows[i] = symbolRow{id: sym.ID, kind: sym.Kind, start: sym.Start, sigEnd: sym.SigEnd, end: sym.End}
 	}
 	return rows
 }
 
-// assertTypeScriptRows fails the test, row by row, when entry's symbols differ from want.
-func assertTypeScriptRows(t *testing.T, entry FileEntry, want []typeScriptRow) {
+// assertSymbolRows fails the test, row by row, when entry's symbols differ from want.
+func assertSymbolRows(t *testing.T, entry FileEntry, want []symbolRow) {
 	t.Helper()
-	got := typeScriptRows(entry)
+	got := symbolRows(entry)
 	if len(got) != len(want) {
 		t.Fatalf("%s symbol ids = %v; want %d symbols", entry.Name, entrySymbolIDs(entry), len(want))
 	}
@@ -114,8 +114,8 @@ func assertTypeScriptRows(t *testing.T, entry FileEntry, want []typeScriptRow) {
 	}
 }
 
-// typeScriptSymbol returns the first symbol entry lists under id, failing the test when it lists none.
-func typeScriptSymbol(t *testing.T, entry FileEntry, id string) Symbol {
+// entrySymbol returns the first symbol entry lists under id, failing the test when it lists none.
+func entrySymbol(t *testing.T, entry FileEntry, id string) Symbol {
 	t.Helper()
 	for _, sym := range *entry.Symbols {
 		if sym.ID == id {
@@ -138,7 +138,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 		t.Parallel()
 		cart := entryByName(t, pythonFixtureDir(t, root, "src/app").Files, "cart.ts")
 		const u = "src/app/cart.ts#"
-		assertTypeScriptRows(t, cart, []typeScriptRow{
+		assertSymbolRows(t, cart, []symbolRow{
 			{u + "Cart", KindType, 9, 10, 46},
 			{u + "Cart.items", KindField, 11, 12, 12},
 			{u + "Cart.limit", KindField, 13, 13, 13},
@@ -202,7 +202,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 			{u + "parse", "export function parse(text: string): Item", ""},
 		}
 		for _, h := range heads {
-			sym := typeScriptSymbol(t, cart, h.id)
+			sym := entrySymbol(t, cart, h.id)
 			if sym.Signature != h.signature || sym.Doc != h.doc {
 				t.Errorf("%s signature/doc = %q/%q; want %q/%q", h.id, sym.Signature, sym.Doc, h.signature, h.doc)
 			}
@@ -213,7 +213,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 		t.Parallel()
 		shapes := entryByName(t, pythonFixtureDir(t, root, "src/app").Files, "shapes.ts")
 		const u = "src/app/shapes.ts#"
-		assertTypeScriptRows(t, shapes, []typeScriptRow{
+		assertSymbolRows(t, shapes, []symbolRow{
 			{u + "Shapes", KindType, 3, 3, 16},
 			{u + "Shapes.Circle", KindType, 4, 4, 8},
 			{u + "Shapes.Circle.area", KindMethod, 5, 5, 7},
@@ -282,14 +282,14 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 
 		button := entryByName(t, pythonFixtureDir(t, root, "src/ui").Files, "Button.tsx")
 		const u = "src/ui/Button.tsx#"
-		assertTypeScriptRows(t, button, []typeScriptRow{
+		assertSymbolRows(t, button, []symbolRow{
 			{u + "ButtonProps", KindType, 3, 3, 6},
 			{u + "ButtonProps.label", KindProperty, 4, 4, 4},
 			{u + "ButtonProps.onClick", KindProperty, 5, 5, 5},
 			{u + "Button", KindFunction, 8, 9, 11},
 			{u + "App", KindFunction, 13, 13, 16},
 		})
-		if doc := typeScriptSymbol(t, button, u+"Button").Doc; button.Lossy || doc != "A clickable button." {
+		if doc := entrySymbol(t, button, u+"Button").Doc; button.Lossy || doc != "A clickable button." {
 			t.Errorf("Button.tsx lossy/Button doc = %v/%q; want false and its JSDoc", button.Lossy, doc)
 		}
 	})
@@ -348,7 +348,7 @@ func TestTypeScriptFixture_TOC(t *testing.T) {
 		// which the grammar cannot parse.
 		mocks := entryByName(t, pythonFixtureDir(t, root, "src/app").Files, "mocks.ts")
 		const u = "src/app/mocks.ts#"
-		assertTypeScriptRows(t, mocks, []typeScriptRow{
+		assertSymbolRows(t, mocks, []symbolRow{
 			{u + "importOriginal", KindFunction, 1, 1, 1},
 			{u + "loadCart", KindFunction, 12, 12, 14},
 			{u + "Loader", KindType, 16, 16, 20},

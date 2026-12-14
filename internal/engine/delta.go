@@ -65,7 +65,7 @@ type symbolKey struct {
 // A Python file follows the same rule with the Python alphabet.
 // An empty unit, or one glyph.Parse cannot spell as a Python unit, contributes no occurrences.
 // Such a side is also lossy, since a Python file with no unit has every id dropped.
-// A TypeScript file follows the Python rule, its unit being "" when the TypeScript alphabet cannot spell its path.
+// A TypeScript or Rust file follows the Python rule, its unit being "" when its language's alphabet cannot spell its path.
 // A TypeScript parse error lying wholly inside a function body whose delimiters parsed leaves the side whole.
 //
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
@@ -85,13 +85,13 @@ func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byt
 		spellable = r.unitSpellable(unit)
 	case string(glyph.Python):
 		spellable = pythonUnitSpellable(unit)
-	case string(glyph.TypeScript):
+	case string(glyph.TypeScript), string(glyph.Rust):
 		spellable = unit != ""
 	}
 	err := treesitter.WithTree(grammarFor(lang, path), src, func(root *ts.Node, partial bool) error {
 		lossy = parseLossy(lang, root, partial)
 		if !spellable {
-			lossy = lossy || lang == string(glyph.Python) || lang == string(glyph.TypeScript)
+			lossy = lossy || lang == string(glyph.Python) || lang == string(glyph.TypeScript) || lang == string(glyph.Rust)
 			return nil
 		}
 		symbols, dropped := strategy.Symbols(unit, root, src)
@@ -135,7 +135,7 @@ func pythonUnitSpellable(unit string) bool {
 // An extension resolving to no registered Strategy gives DispositionUnsupported: no occurrences,
 // and this is not an error.
 //
-// A TypeScript entry's unit on both sides is its path, whatever units the entry carries,
+// A TypeScript or Rust entry's unit on both sides is its path, whatever units the entry carries,
 // so a renamed or moved file reports its symbols deleted and created, never renamed.
 //
 // Otherwise the sides that exist are extracted. A nil before with a non-nil after is
@@ -172,8 +172,12 @@ func (r *Repo) deltaEntryFiles(entry DeltaEntry) (DeltaFile, []occurrence, []occ
 	}
 
 	beforeUnit, afterUnit := entry.BeforeUnit, entry.AfterUnit
-	if lang == string(glyph.TypeScript) {
+	switch lang {
+	case string(glyph.TypeScript):
 		beforeUnit, _ = TypeScriptUnit(entry.Path)
+		afterUnit = beforeUnit
+	case string(glyph.Rust):
+		beforeUnit, _ = RustUnit(entry.Path)
 		afterUnit = beforeUnit
 	}
 	beforeOccs, beforeLossy, beforeErr := r.extractSide(strategy, lang, entry.Path, beforeUnit, entry.Before, "before")
@@ -423,11 +427,16 @@ func renameStructural13(d, c sideSymbol) bool {
 }
 
 // exactRenameName returns the name the exact tier substitutes for sym when comparing token streams, and whether sym can be an exact-tier rename endpoint at all.
-// A Go, Python or TypeScript name is its own substitution name.
+// A Go, Python, TypeScript or Rust name is its own substitution name,
+// except that a Rust macro loses its "!", which the grammar's name token does not carry.
+// The token of a Rust raw identifier keeps its "r#", so a rename from or to one never reaches the exact tier.
 // A C# name loses its arity suffix, so Draw<> substitutes as Draw, the identifier the grammar's tokens carry.
 // A C# operator, conversion operator, indexer, finalizer or static constructor is not named by any identifier token, so it reports false.
 func exactRenameName(sym Symbol) (name string, ok bool) {
 	name = sym.Glyph.Name
+	if sym.Glyph.Lang == glyph.Rust {
+		return strings.TrimSuffix(name, "!"), true
+	}
 	if sym.Glyph.Lang != glyph.CSharp {
 		return name, true
 	}

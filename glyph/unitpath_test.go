@@ -70,6 +70,18 @@ var unitPathCases = []struct {
 		wantOK:   true,
 	},
 	{
+		name:     "Rust member glyph yields the file",
+		glyph:    Glyph{Lang: Rust, Unit: "src/lib.rs", Owner: []string{"Token", "Display"}, Name: "fmt"},
+		wantPath: "src/lib.rs",
+		wantOK:   true,
+	},
+	{
+		name:     "Rust self glyph yields the file",
+		glyph:    Glyph{Lang: Rust, Unit: "src/parser/mod.rs"},
+		wantPath: "src/parser/mod.rs",
+		wantOK:   true,
+	},
+	{
 		name:     "zero Glyph has no known alphabet",
 		glyph:    Glyph{},
 		wantPath: "",

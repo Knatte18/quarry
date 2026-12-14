@@ -13,6 +13,7 @@
 // PythonUnit derives it from the file's path and the __init__.py files above it.
 // Each source of files supplies the __init__.py presence callback it reads.
 // A TypeScript unit is the file's own path, which TypeScriptUnit checks the TypeScript alphabet spells.
+// A Rust unit is the file's own path too, which RustUnit checks the Rust alphabet spells.
 
 package engine
 
@@ -81,6 +82,19 @@ func PythonUnit(relPath string, hasInit func(dir string) bool) (unit string, ok 
 // Whether the file counts toward a unit at all is the caller's to decide from its own source of files.
 func TypeScriptUnit(relPath string) (unit string, ok bool) {
 	if _, err := glyph.Self(glyph.TypeScript, relPath); err != nil {
+		return "", false
+	}
+	return relPath, true
+}
+
+// RustUnit returns the unit of the Rust file at relPath: relPath itself, extension included.
+// relPath is repository-relative and uses forward slashes.
+// A mod.rs, lib.rs or main.rs file is a unit of its own, never its directory's.
+// ok is false, and the unit "", when the Rust alphabet cannot spell relPath as a unit,
+// such as a path holding a space or one whose extension is spelled in upper case.
+// Whether the file counts toward a unit at all is the caller's to decide from its own source of files.
+func RustUnit(relPath string) (unit string, ok bool) {
+	if _, err := glyph.Self(glyph.Rust, relPath); err != nil {
 		return "", false
 	}
 	return relPath, true

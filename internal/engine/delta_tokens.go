@@ -59,7 +59,8 @@ func tokenStreamsForSymbols(root *ts.Node, src []byte, symbols []Symbol) []symbo
 		tok := token{kind: leaf.Kind(), text: NodeText(leaf, src)}
 		for i := range symbols {
 			sym := &symbols[i]
-			if start >= sym.DeclStart && start < sym.BodyStart {
+			// A Rust doc comment may sit between an item's attributes and the item, inside this range.
+			if start >= sym.DeclStart && start < sym.BodyStart && !rustInOuterDoc(leaf) {
 				streams[i].signature = append(streams[i].signature, tok)
 			}
 			if start >= sym.BodyStart && start < sym.DeclEnd {

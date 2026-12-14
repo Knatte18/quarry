@@ -174,7 +174,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 
 // expandIn answers g, the parse of the target under one alphabet, and returns the alphabet's raw match set beside the answer.
 // A Go unit is read through its directories and a C# unit through the call's namespace scan.
-// A Python unit is read through the call's .py listing, and a TypeScript unit through the one file it names.
+// A Python unit is read through the call's .py listing, and a TypeScript or Rust unit through the one file it names.
 // The match set is returned even alongside a *NotATypeError, so a caller merging alphabets can offer it as candidates.
 //
 // The matches are g's owner chain, name and parameters read through matchesFor.
@@ -212,6 +212,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 // and it includes an explicit interface implementation whose minted chain passes through the target's chain.
 // For a Python class it selects its methods and nested classes and the defs nested in them.
 // For a TypeScript symbol of several parts it selects the members of every part.
+// For a Rust type, trait or inline module it selects the items of the unit's impls, trait qualified or not, of its body and of its nested modules.
 // The unit's symbols are ordered by file then start line and the filter preserves that order.
 // Members is nil when nothing matches, so a type with no members is found with a head and nothing else.
 // Only the glyph's own unit is searched: the Go external test unit is a different unit and cannot declare members of this unit's types.

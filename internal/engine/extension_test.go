@@ -27,6 +27,8 @@ func TestLanguageForExtension(t *testing.T) {
 		{name: "typescript CommonJS module", ext: ".cts", want: "typescript", wantOK: true},
 		{name: "typescript uppercase", ext: ".TS", want: "typescript", wantOK: true},
 		{name: "javascript is not typescript", ext: ".js", want: "", wantOK: false},
+		{name: "rust", ext: ".rs", want: "rust", wantOK: true},
+		{name: "rust uppercase", ext: ".RS", want: "rust", wantOK: true},
 		{name: "unknown", ext: ".java", want: "", wantOK: false},
 		{name: "dotless", ext: "go", want: "go", wantOK: true},
 		{name: "uppercase", ext: ".GO", want: "go", wantOK: true},
@@ -42,7 +44,7 @@ func TestLanguageForExtension(t *testing.T) {
 }
 
 func TestExtensionLanguages(t *testing.T) {
-	want := []string{"csharp", "go", "python", "typescript"}
+	want := []string{"csharp", "go", "python", "rust", "typescript"}
 	got := ExtensionLanguages()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ExtensionLanguages() = %v; want %v", got, want)
@@ -59,6 +61,7 @@ func TestExtensionsForLanguage(t *testing.T) {
 		{name: "csharp has one extension", lang: "csharp", want: []string{".cs"}},
 		{name: "python has one extension", lang: "python", want: []string{".py"}},
 		{name: "typescript has four extensions", lang: "typescript", want: []string{".cts", ".mts", ".ts", ".tsx"}},
+		{name: "rust has one extension", lang: "rust", want: []string{".rs"}},
 		{name: "unknown language returns nil", lang: "cobol", want: nil},
 	}
 	for _, tt := range tests {

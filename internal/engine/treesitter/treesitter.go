@@ -19,6 +19,7 @@ import (
 	tscsharp "github.com/tree-sitter/tree-sitter-c-sharp/bindings/go"
 	tsgo "github.com/tree-sitter/tree-sitter-go/bindings/go"
 	tspython "github.com/tree-sitter/tree-sitter-python/bindings/go"
+	tsrust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
 	tstypescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 
 	// Blank-imported so cgoguard is a build-graph dependency of every package that links
@@ -37,6 +38,7 @@ var grammars = map[string]func() *ts.Language{
 	"python":     func() *ts.Language { return ts.NewLanguage(tspython.Language()) },
 	"typescript": func() *ts.Language { return ts.NewLanguage(tstypescript.LanguageTypescript()) },
 	"tsx":        func() *ts.Language { return ts.NewLanguage(tstypescript.LanguageTSX()) },
+	"rust":       func() *ts.Language { return ts.NewLanguage(tsrust.Language()) },
 }
 
 // onRelease is an unexported test seam: nil in production, and invoked from WithTree after both

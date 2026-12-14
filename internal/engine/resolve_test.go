@@ -227,7 +227,7 @@ func TestSpansOf_IgnoreFilter(t *testing.T) {
 // wrapped so errors.Is still succeeds.
 func TestSpansOf_LanguageUnsupported(t *testing.T) {
 	r := openModuleRepo(t)
-	g := glyph.Glyph{Lang: glyph.Language("rust"), Unit: "internal/engine/testdata/tree/pkg", Name: "Alpha"}
+	g := glyph.Glyph{Lang: glyph.Language("cobol"), Unit: "internal/engine/testdata/tree/pkg", Name: "Alpha"}
 
 	_, err := r.SpansOf(g)
 	if !errors.Is(err, ErrLanguageUnsupported) {

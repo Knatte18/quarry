@@ -26,6 +26,7 @@ func TestWithTree_ParsesEachWiredLanguage(t *testing.T) {
 		{"Python", "python", "def f():\n    pass\n", "module"},
 		{"TypeScriptTypeAssertion", "typescript", "let n = <number>value;\nconst f = <T>(x: T) => x;\n", "program"},
 		{"TSX", "tsx", "const e = <div>{label}</div>;\n", "program"},
+		{"RustLetChainAndGenBlock", "rust", "fn f() {\n    if let Some(x) = a && b {}\n    gen { yield (); }\n}\n", "source_file"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

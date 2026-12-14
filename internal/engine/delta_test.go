@@ -599,6 +599,53 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 		})
 	})
 
+	t.Run("Rust", func(t *testing.T) {
+		tests := []struct {
+			name      string
+			path      string
+			unit      string
+			wantIDs   []string
+			wantLossy bool
+		}{
+			{"SuppliedUnitIgnored", "src/x.rs", "bogus", []string{"src/x.rs#f"}, false},
+			{"UnspellablePathContributesNothing", "src/my x.rs", "", nil, true},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				ans := mustDelta(t, []DeltaEntry{{Path: tt.path, After: []byte("pub fn f() {}\n"), AfterUnit: tt.unit}})
+				f := ans.Files[0]
+				if f.Disposition != DispositionAdded || f.LossyAfter != tt.wantLossy {
+					t.Errorf("Files[0] = %+v; want added with LossyAfter %v", f, tt.wantLossy)
+				}
+				var ids []string
+				for _, sym := range ans.Created {
+					ids = append(ids, sym.ID)
+				}
+				if !slices.Equal(ids, tt.wantIDs) {
+					t.Errorf("Created ids = %v; want %v", ids, tt.wantIDs)
+				}
+			})
+		}
+
+		t.Run("DocUnderAnAttributeLeavesTheSignatureTokens", func(t *testing.T) {
+			before := "#[inline]\n/// Old.\nfn one() -> u8 { 1 }\n"
+			after := "#[inline]\n/// New.\nfn uno() -> u8 { 1 }\n"
+			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
+			if !renamedContains(ans.Renamed, "src/x.rs#one", "src/x.rs#uno") {
+				t.Errorf("Renamed = %+v; want src/x.rs#one renamed to src/x.rs#uno", ans.Renamed)
+			}
+		})
+
+		t.Run("RenamedMacroIsExactTier", func(t *testing.T) {
+			before := "macro_rules! one {\n    () => { 1 };\n}\n"
+			after := "macro_rules! uno {\n    () => { 1 };\n}\n"
+			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
+			if !renamedContains(ans.Renamed, "src/x.rs#one!", "src/x.rs#uno!") {
+				t.Errorf("Renamed = %+v; want src/x.rs#one! renamed to src/x.rs#uno!", ans.Renamed)
+			}
+		})
+	})
+
 	t.Run("CSharp_DroppedDeclarationLeavesSideLossy", func(t *testing.T) {
 		src := "namespace N\n{\n    public class Café { }\n    public class Fine { }\n}\n"
 		ans := mustDelta(t, []DeltaEntry{{Path: "a.cs", After: []byte(src)}})

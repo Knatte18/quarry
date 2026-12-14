@@ -19,7 +19,7 @@ import (
 )
 
 // fileRecord is everything one read and parse of a file yields.
-// Go symbols carry the placeholder unit "" and no File, Python and TypeScript symbols carry the unit of the file's path,
+// Go symbols carry the placeholder unit "" and no File, Python, TypeScript and Rust symbols carry the unit of the file's path,
 // and a language that spells units by declaration mints its own units;
 // consumers stamp a copy through stampSymbols, never the record itself.
 type fileRecord struct {
@@ -84,7 +84,7 @@ type fileMemo struct {
 	hasInit func(dir string) bool
 	// inits memoises the working-tree answer of hasInit per repository-relative directory.
 	inits map[string]bool
-	// fileCounts reports whether a repository-relative file counts toward a TypeScript unit.
+	// fileCounts reports whether a repository-relative file counts toward a TypeScript or Rust unit.
 	// It answers for the same source of files read reads from.
 	fileCounts func(rel string) bool
 }
@@ -182,13 +182,13 @@ func lineCount(src []byte) int {
 // The bytes come from read, called with the file's repository-relative path.
 // A Python file's unit is computed from its path by PythonUnit with hasInit before extraction and handed to the strategy;
 // a Python file whose path spells no unit has every id dropped.
-// A TypeScript file's unit is its path, by TypeScriptUnit, when fileCounts counts the file;
-// a TypeScript file whose path spells no unit, or that does not count, has every id dropped.
+// A TypeScript or Rust file's unit is its path, by TypeScriptUnit or RustUnit, when fileCounts counts the file;
+// such a file whose path spells no unit, or that does not count, has every id dropped.
 // A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
 // A parse error makes the record lossy unless it lies wholly inside an intact TypeScript function body.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
-// A Python or TypeScript file with no unit is lossy too.
+// A Python, TypeScript or Rust file with no unit is lossy too.
 // A read failure, invalid UTF-8 or a failed parse yields a record holding only err
 // (and lines, when the bytes were read);
 // a file with no language or strategy yields a record holding only its header and lines.
@@ -220,9 +220,11 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 		unit, hasUnit = PythonUnit(rel, hasInit)
 	case string(glyph.TypeScript):
 		unit, hasUnit = TypeScriptUnit(rel)
-		if hasUnit && !fileCounts(rel) {
-			unit, hasUnit = "", false
-		}
+	case string(glyph.Rust):
+		unit, hasUnit = RustUnit(rel)
+	}
+	if (lang == string(glyph.TypeScript) || lang == string(glyph.Rust)) && hasUnit && !fileCounts(rel) {
+		unit, hasUnit = "", false
 	}
 
 	var parsedRec fileRecord
@@ -281,6 +283,13 @@ func (m *fileMemo) dirRecords(dirRel string, bases []string, wantSymbols func(ba
 	return recs
 }
 
+// nonVotingLanguages holds the languages whose files cast no vote for a directory's answer language.
+var nonVotingLanguages = map[string]bool{
+	string(glyph.Python):     true,
+	string(glyph.TypeScript): true,
+	string(glyph.Rust):       true,
+}
+
 // dirVote computes dirRel's clause vote from recs, the records of the files that vote.
 // The vote reads records and never parses.
 // memoise is false only for a vote set extended by an explicitly named, gitignored target,
@@ -288,8 +297,8 @@ func (m *fileMemo) dirRecords(dirRel string, bases []string, wantSymbols func(ba
 //
 // The Go vote counts the clauses of Go records only.
 // The answer's language is the one with the most files in recs, and the smaller language name breaks a tie.
-// Every file whose extension maps to a language other than Python and TypeScript counts, parsed or not.
-// Python and TypeScript files never count: the vote exists for a package clause, which neither language has a counterpart to.
+// Every file whose extension maps to a language other than Python, TypeScript and Rust counts, parsed or not.
+// Python, TypeScript and Rust files never count: the vote exists for a package clause, which none of them has a counterpart to.
 // The answer's package is the Go vote when that language is Go, and otherwise the clause most of that language's files declare, the smallest breaking a tie.
 func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise bool) dirVote {
 	if memoise {
@@ -302,7 +311,7 @@ func (m *fileMemo) dirVote(dirRel string, recs map[string]*fileRecord, memoise b
 	otherClauseCounts := make(map[string]map[string]int)
 	fileCounts := make(map[string]int)
 	for base, rec := range recs {
-		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang != string(glyph.Python) && lang != string(glyph.TypeScript) {
+		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && !nonVotingLanguages[lang] {
 			fileCounts[lang]++
 		}
 		if !rec.hasClause {
