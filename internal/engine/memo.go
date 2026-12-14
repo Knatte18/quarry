@@ -157,7 +157,7 @@ func (r *Repo) fileCountsOnDisk(rel string) bool {
 
 // parseLossy reports whether the parse of a file of the language lang, partial when its tree holds an error,
 // may have cost the file declarations.
-// A TypeScript or Rust parse costs none when every error lies inside a function body whose delimiters parsed,
+// A Go, TypeScript or Rust parse costs none when every error lies inside a function body whose delimiters parsed,
 // since no declaration is read from such a body; any other partial parse may.
 func parseLossy(lang string, root *ts.Node, partial bool) bool {
 	bodies, ok := lossFreeBodies[lang]
@@ -169,6 +169,7 @@ func parseLossy(lang string, root *ts.Node, partial bool) bool {
 
 // lossFreeBodies holds, per language, the function bodies a parse error may lie in without costing the file declarations.
 var lossFreeBodies = map[string]functionBodies{
+	string(glyph.Go):         goFunctionBodies,
 	string(glyph.TypeScript): typeScriptFunctionBodies,
 	string(glyph.Rust):       rustFunctionBodies,
 }
@@ -237,7 +238,7 @@ func lineCount(src []byte) int {
 // A TypeScript or Rust file's unit is its path, by TypeScriptUnit or RustUnit, when fileCounts counts the file;
 // such a file whose path spells no unit, or that does not count, has every id dropped.
 // A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
-// A parse error makes the record lossy unless it lies wholly inside an intact TypeScript or Rust function body.
+// A parse error makes the record lossy unless it lies wholly inside an intact Go, TypeScript or Rust function body.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
 // A Python, TypeScript or Rust file with no unit is lossy too.

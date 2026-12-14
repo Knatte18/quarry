@@ -1,4 +1,4 @@
-// naming_roundtrip_test.go is the prediction-equals-extraction round trip: for every declaration
+// naming_roundtrip_test.go is the prediction-equals-extraction round trip: for every Go declaration
 // harvested from the pinned Loomyard checkout, Name — the glyph maker — must predict, from the
 // declaration's own unit and signature alone, the exact id and kind the walk already extracted for
 // it. TestRoundTrip_LoomyardNaming is gated by loomyardRepo and skipped under -short like every
@@ -67,7 +67,7 @@ func namingIsInterfaceMethod(sym roundTripSymbol) bool {
 }
 
 // TestRoundTrip_LoomyardNaming asserts that Name predicts, from unit and signature alone, the exact
-// id and kind the walk already extracted for every in-contract symbol in the pinned checkout, and
+// id and kind the walk already extracted for every in-contract Go symbol in the pinned checkout, and
 // returns a per-entry error and no id for every symbol the two declared non-goals exclude — the
 // multi-name-spec exclusion and the interface-method exclusion.
 func TestRoundTrip_LoomyardNaming(t *testing.T) {
@@ -94,6 +94,16 @@ func TestRoundTrip_LoomyardNaming(t *testing.T) {
 	if len(lossyFiles) > 0 {
 		t.Fatalf("harvest carries symbols from %d lossy file(s), which is a checkout premise violation, not a maker finding: %v", len(lossyFiles), lossyFiles)
 	}
+
+	// The checkout also holds files in other languages.
+	// Only its Go symbols are named, since the two exclusions below are Go's non-goals.
+	var goHarvest []roundTripSymbol
+	for _, sym := range harvest {
+		if sym.lang == glyph.Go {
+			goHarvest = append(goHarvest, sym)
+		}
+	}
+	harvest = goHarvest
 
 	specGroups := make(map[namingSpecKey][]roundTripSymbol, len(harvest))
 	for _, sym := range harvest {

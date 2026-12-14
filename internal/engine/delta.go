@@ -66,7 +66,7 @@ type symbolKey struct {
 // An empty unit, or one glyph.Parse cannot spell as a Python unit, contributes no occurrences.
 // Such a side is also lossy, since a Python file with no unit has every id dropped.
 // A TypeScript or Rust file follows the Python rule, its unit being "" when its language's alphabet cannot spell its path.
-// A TypeScript or Rust parse error lying wholly inside a function body whose delimiters parsed leaves the side whole.
+// A Go, TypeScript or Rust parse error lying wholly inside a function body whose delimiters parsed leaves the side whole.
 //
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
 // A declaration the strategy dropped leaves the side lossy, since the symbol table is then known to be incomplete.

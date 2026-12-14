@@ -678,3 +678,10 @@ func (goStrategy) TestFile(base string) bool {
 	isTest, _ := TestFileByName("go", base)
 	return isTest
 }
+
+// goFunctionBodies names the bodies no Go declaration is read from:
+// the block of a function, a method or a function literal.
+var goFunctionBodies = functionBodies{
+	functions:  map[string]bool{"function_declaration": true, "method_declaration": true, "func_literal": true},
+	delimiters: map[string][2]string{"block": {"{", "}"}},
+}

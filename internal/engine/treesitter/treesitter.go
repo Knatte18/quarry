@@ -75,6 +75,11 @@ func Languages() []string {
 // fn must never retain root beyond its own return: root is invalidated the moment WithTree closes
 // the tree that owns it.
 //
+// The grammar named "go" takes only a type as the operand of the builtin new.
+// It therefore parses a copy of src in which each call of new is renamed to an ordinary call of the same length.
+// A call whose operand is a type only new's own rule parses, such as `[]int` or `*map[string]int`, keeps new.
+// Every byte offset in the tree still matches src, so fn reads all text from src.
+//
 // An unknown lang returns a plain, unwrapped error naming lang and the wired set.
 func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) error) error {
 	newLanguage, ok := grammars[lang]
@@ -98,7 +103,11 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 		return fmt.Errorf("treesitter: set language %q: %w", lang, err)
 	}
 
-	tree := parser.Parse(src, nil)
+	parsed := src
+	if lang == "go" {
+		parsed = rewriteGoNewCalls(src)
+	}
+	tree := parser.Parse(parsed, nil)
 	if tree == nil {
 		// Parse can return nil on a genuine parser failure; report it rather than let the caller
 		// dereference a nil *ts.Tree.

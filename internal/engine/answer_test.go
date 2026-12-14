@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -315,6 +316,36 @@ func TestAnswerFailureEntries_BrokenFixture(t *testing.T) {
 	}
 	if invalid.Lossy {
 		t.Error("invalid.go Lossy = true; want false")
+	}
+}
+
+// TestAnswerLossy_GoNewExpressionFixtureStaysWhole covers the newexpr/ fixture.
+// Its files write new with expression and type operands in function bodies and package-level initializers.
+// One function body holds an operator Go does not have.
+// Every file stays whole, with every declaration listed.
+func TestAnswerLossy_GoNewExpressionFixtureStaysWhole(t *testing.T) {
+	t.Parallel()
+	const unit = "internal/engine/testdata/newexpr"
+	got := tocWithSymbols(t, openModuleRepo(t), unit)
+	tests := []struct {
+		name    string
+		file    string
+		wantIDs []string
+	}{
+		{"InsideFunctionBodies", "body.go", []string{
+			unit + "#Hub", unit + "#Settings", unit + "#Limit", unit + "#Hub.Doubled", unit + "#Fallback", unit + "#Cases", unit + "#After",
+		}},
+		{"PackageLevelInitializers", "toplevel.go", []string{unit + "#Start", unit + "#Names", unit + "#Counts"}},
+		{"ParseErrorInsideFunctionBody", "bodyerror.go", []string{unit + "#Broken", unit + "#Whole"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			entry := entryByName(t, got.Files, tt.file)
+			if ids := entrySymbolIDs(entry); entry.Lossy || entry.Error != "" || !reflect.DeepEqual(ids, tt.wantIDs) {
+				t.Errorf("%s lossy/error/ids = %v/%q/%v; want false/no error/%v", tt.file, entry.Lossy, entry.Error, ids, tt.wantIDs)
+			}
+		})
 	}
 }
 
