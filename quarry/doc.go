@@ -29,12 +29,12 @@
 // shared one the other text renderers follow, because an empty glyphs answer renders as the empty
 // string, a shape those renderers never produce.
 //
-// The failure envelope's "ok" key marks that quarry could not answer at all, and never that the
-// answer is negative: a negative resolution outcome — not_found, ambiguous, or a resolve result
-// carrying a pre-resolution error and reason — is a payload with a status word, rendered by the
-// ordinary renderer, not the failure envelope. The maker's rejection is the same kind of negative
-// answer without a status word at all: a payload rendered by the ordinary renderer, carrying only an
-// error and a reason, and never the failure envelope.
+// The failure envelope's "ok" key marks that quarry could not answer at all, and never that the answer is negative:
+// a negative resolution outcome, not_found or ambiguous,
+// is a payload with a status word, rendered by the ordinary renderer, not the failure envelope.
+// A resolve result rejected before resolution and the maker's rejection are the same kind of negative answer
+// without a status word at all:
+// a payload rendered by the ordinary renderer, carrying only an error and a reason, and never the failure envelope.
 //
 // Per docs/rewrite-plan.md §10's phase-1 non-goals, this package holds no cache, no parser pool, and
 // no state beyond the repository root and the git runner it was opened with.
