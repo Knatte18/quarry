@@ -72,24 +72,18 @@ C# is implemented, and the round trip over the committed fixture tree passes. It
 to the environment-gated run over a real checkout, `QUARRY_CSHARP_REPO`, reaching 100 %; that run
 is the operator's step before the version tag.
 
-Python is implemented for every verb.
-The step before the v0.5.0 tag is the round trip over a real checkout:
-`QUARRY_PYTHON_REPO=<checkout> go test ./internal/engine -run TestRoundTrip_PythonCheckout`, over psf/requests at `f361ead047be5cb873174218582f7d8b9fcd9f49`.
-Tag v0.5.0 on main when it passes; when it fails, no tag is cut.
-
-TypeScript is implemented for every verb.
-The step before the v0.6.0 tag is the round trip over a real checkout:
-`QUARRY_TYPESCRIPT_REPO=<checkout> go test -v ./internal/engine -run TestRoundTrip_TypeScriptCheckout`, over excalidraw/excalidraw at `d9c9e1cedb295af1f2357394464c486fd66be23f`.
-The logged TypeScript glyph count is the evidence the run reached the walk.
-The test fails on a lossy TypeScript file whose path the unit alphabet spells, naming its path, and only logs one it cannot spell.
-Tag v0.6.0 on main only when it passes; when it fails, no tag is cut.
-
-Rust is implemented for every verb.
-The step before the v0.8.0 tag is the round trip over a real checkout:
-`QUARRY_RUST_REPO=<checkout> go test -v ./internal/engine -run TestRoundTrip_RustCheckout`, over BurntSushi/ripgrep at `3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f`.
-The logged Rust glyph count is the evidence the run reached the walk.
-The test fails on a lossy Rust file whose path the unit alphabet spells, naming its path, and only logs one it cannot spell.
-Tag v0.8.0 on main only when it passes; when it fails, no tag is cut.
+Python, TypeScript and Rust are implemented for every verb.
+The step before each version tag is the round trip over real checkouts, run by `scripts/roundtrip-checkouts.sh`.
+It runs `TestRoundTrip_Loomyard`, `TestRoundTrip_LoomyardNaming`, `TestRoundTrip_PythonCheckout`,
+`TestRoundTrip_TypeScriptCheckout` and `TestRoundTrip_RustCheckout`,
+over psf/requests, excalidraw/excalidraw and BurntSushi/ripgrep at the commits the script pins,
+and over Loomyard at `loomyardPin` in `internal/engine/loomyard_test.go`.
+It keeps its clones under `${QUARRY_CHECKOUT_CACHE:-$HOME/.cache/quarry/checkouts}`,
+passes its arguments on to `go test -json`, and exits with its status.
+The logged TypeScript and Rust glyph counts are the evidence the run reached the walk.
+The TypeScript and Rust tests fail on a lossy file whose path the unit alphabet spells, naming its path,
+and only log one they cannot spell.
+Tag on main only when every listed test passes and none is skipped; when it fails, no tag is cut.
 
 ## Small and independent, any time
 

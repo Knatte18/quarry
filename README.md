@@ -50,7 +50,8 @@ because the binary's name collides with the `quarry/` package directory there.
 `go test ./...` runs the module's tests.
 Tests over real checkouts of other repositories run only when their environment variable names a checkout:
 `QUARRY_CSHARP_REPO`, `QUARRY_PYTHON_REPO`, `QUARRY_TYPESCRIPT_REPO`, `QUARRY_RUST_REPO` and `LADDER_LOOMYARD_REPO`.
-[`docs/roadmap.md`](docs/roadmap.md) gives the Python, TypeScript and Rust commands.
+`scripts/roundtrip-checkouts.sh` clones the pinned Loomyard, Python, TypeScript and Rust checkouts.
+It then runs the round-trip tests in `internal/engine` over them.
 
 ## Command line
 
