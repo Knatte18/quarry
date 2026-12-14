@@ -84,6 +84,13 @@ The logged TypeScript glyph count is the evidence the run reached the walk.
 The test fails on a lossy TypeScript file whose path the unit alphabet spells, naming its path, and only logs one it cannot spell.
 Tag v0.6.0 on main only when it passes; when it fails, no tag is cut.
 
+Rust is implemented for every verb.
+The step before the v0.8.0 tag is the round trip over a real checkout:
+`QUARRY_RUST_REPO=<checkout> go test -v ./internal/engine -run TestRoundTrip_RustCheckout`, over BurntSushi/ripgrep at `3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f`.
+The logged Rust glyph count is the evidence the run reached the walk.
+The test fails on a lossy Rust file whose path the unit alphabet spells, naming its path, and only logs one it cannot spell.
+Tag v0.8.0 on main only when it passes; when it fails, no tag is cut.
+
 ## Small and independent, any time
 
 - Wiki grooming: the completed rewrite tasks' `[done]` entries.

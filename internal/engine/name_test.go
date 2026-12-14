@@ -308,13 +308,13 @@ func TestName_LanguageAndOwner(t *testing.T) {
 			"ZeroLang",
 			Declaration{Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language is unset; set Lang to "go", "csharp", "python" or "typescript"`,
+			`language is unset; set Lang to "go", "csharp", "python", "typescript" or "rust"`,
 		},
 		{
 			"UnknownLang",
 			Declaration{Lang: glyph.Language("ruby"), Unit: nameUnit, Decl: "func F() {}"},
 			string(glyph.ReasonUnsupportedLanguage),
-			`language "ruby" is not supported; set Lang to "go", "csharp", "python" or "typescript"`,
+			`language "ruby" is not supported; set Lang to "go", "csharp", "python", "typescript" or "rust"`,
 		},
 		{
 			"GoWithOwner",
@@ -486,6 +486,57 @@ func TestName_TypeScript(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := Name([]Declaration{{Lang: glyph.TypeScript, Unit: tt.unit, Owner: tt.owner, Decl: tt.decl}})[0]
+			if got.ID != tt.wantID || got.Kind != tt.wantKind || got.Reason != tt.wantReason {
+				t.Errorf("Name(%+v) = %+v; want id %q, kind %q, reason %q", tt, got, tt.wantID, tt.wantKind, tt.wantReason)
+			}
+			if tt.wantReason == "" && got.Error != "" {
+				t.Errorf("Name(%+v).Error = %q; want no error", tt, got.Error)
+			}
+		})
+	}
+}
+
+// TestName_Rust covers the Rust maker path.
+// It pins ids and kinds predicted inside impl, trait-impl and module shells, the completions,
+// a trailing comment after a lifetime or a raw string, a reserved-word owner and the naming-convention bound.
+// It also pins the container gate, a head escaping its shell, and the parse, no-declaration and count failures.
+func TestName_Rust(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		unit       string
+		owner      string
+		decl       string
+		wantID     string
+		wantKind   Kind
+		wantReason string
+	}{
+		{"MethodUnderTypeOwner", "src/a.rs", "Token", "fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result", "src/a.rs#Token.fmt", KindMethod, ""},
+		{"TraitQualifiedMethod", "src/a.rs", "Error.From<io::Error>", "fn from(e: io::Error) -> Self", "src/a.rs#Error.From<io::Error>.from", KindMethod, ""},
+		{"ConstUnderTypeOwnerCompletedBySemicolon", "src/a.rs", "Token", "pub const WIDTH: usize", "src/a.rs#Token.WIDTH", KindConst, ""},
+		{"FunctionUnderModuleOwners", "src/a.rs", "x.deep", "pub fn leaf()", "src/a.rs#x.deep.leaf", KindFunction, ""},
+		{"Function", "src/a.rs", "", "pub fn parse<T>(text: &str) -> Option<T>", "src/a.rs#parse", KindFunction, ""},
+		{"Struct", "src/a.rs", "", "pub struct Token", "src/a.rs#Token", KindType, ""},
+		{"TupleStructCompletedBySemicolon", "src/a.rs", "", "pub struct Meters(pub f64)", "src/a.rs#Meters", KindType, ""},
+		{"Macro", "src/a.rs", "", "macro_rules! vec_of", "src/a.rs#vec_of!", KindMacro, ""},
+		{"TrailingCommentAfterLifetime", "src/a.rs", "", "pub fn f(x: &'a str) // note", "src/a.rs#f", KindFunction, ""},
+		{"TrailingCommentAfterRawString", "src/a.rs", "", "#[doc = r#\"a\"b\"#] pub fn f() // note", "src/a.rs#f", KindFunction, ""},
+		{"ReservedWordModuleOwner", "src/a.rs", "type", "fn f()", "src/a.rs#type.f", KindFunction, ""},
+		{"CamelCaseModuleOwnerPredictedMethod", "src/a.rs", "Parser", "fn helper()", "src/a.rs#Parser.helper", KindMethod, ""},
+		{"SnakeCaseTypeOwnerPredictedFunction", "src/a.rs", "token", "fn width(&self)", "src/a.rs#token.width", KindFunction, ""},
+		{"UnitNotRust", "src/a.ts", "", "pub fn f()", "", "", NameReasonInvalidContainer},
+		{"OwnerNotIdentifier", "src/a.rs", "Token-x", "fn f()", "", "", NameReasonInvalidContainer},
+		{"QualifierOwnerNotLast", "src/a.rs", "Error.From<u8>.Inner", "fn f()", "", "", NameReasonInvalidContainer},
+		{"QualifierOwnerAlone", "src/a.rs", "From<u8>", "fn f()", "", "", NameReasonInvalidContainer},
+		{"HeadEscapesShell", "src/a.rs", "Token", "} impl Other { fn f()", "", "", NameReasonInvalidContainer},
+		{"ImplHeadDeclaresNothing", "src/a.rs", "", "impl Token", "", "", NameReasonNoDeclaration},
+		{"Unparseable", "src/a.rs", "", "pub fn f(", "", "", NameReasonParse},
+		{"TwoFunctions", "src/a.rs", "", "fn a() {} fn b()", "", "", NameReasonSeveralDeclarations},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := Name([]Declaration{{Lang: glyph.Rust, Unit: tt.unit, Owner: tt.owner, Decl: tt.decl}})[0]
 			if got.ID != tt.wantID || got.Kind != tt.wantKind || got.Reason != tt.wantReason {
 				t.Errorf("Name(%+v) = %+v; want id %q, kind %q, reason %q", tt, got, tt.wantID, tt.wantKind, tt.wantReason)
 			}

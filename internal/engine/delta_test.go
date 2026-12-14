@@ -636,6 +636,30 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 			}
 		})
 
+		t.Run("ParseErrorInFunctionBodyLeavesSideWhole", func(t *testing.T) {
+			src := "pub fn load() -> usize {\n    let names: &[&str] = &[@\"a\"];\n    names.len()\n}\n"
+			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", After: []byte(src)}})
+			if f := ans.Files[0]; f.Disposition != DispositionAdded || f.LossyAfter {
+				t.Errorf("Files[0] = %+v; want added and whole", f)
+			}
+			if !containsID(ans.Created, "src/x.rs#load") {
+				t.Errorf("Created = %+v; want src/x.rs#load", ans.Created)
+			}
+		})
+
+		t.Run("ChangedTraitQualifierDeletesAndCreates", func(t *testing.T) {
+			before := "pub struct E;\n\nimpl From<u8> for E {\n    fn from(_: u8) -> Self {\n        E\n    }\n}\n"
+			after := "pub struct E;\n\nimpl From<u16> for E {\n    fn from(_: u16) -> Self {\n        E\n    }\n}\n"
+			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
+			if !containsID(ans.Deleted, "src/x.rs#E.From<u8>.from") || !containsID(ans.Created, "src/x.rs#E.From<u16>.from") {
+				t.Errorf("Deleted = %+v, Created = %+v; want src/x.rs#E.From<u8>.from deleted and src/x.rs#E.From<u16>.from created",
+					ans.Deleted, ans.Created)
+			}
+			if len(ans.Renamed) != 0 || len(ans.RenameCandidates) != 0 {
+				t.Errorf("Renamed = %+v, RenameCandidates = %+v; want none across an owner chain change", ans.Renamed, ans.RenameCandidates)
+			}
+		})
+
 		t.Run("RenamedMacroIsExactTier", func(t *testing.T) {
 			before := "macro_rules! one {\n    () => { 1 };\n}\n"
 			after := "macro_rules! uno {\n    () => { 1 };\n}\n"

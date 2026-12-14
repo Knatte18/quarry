@@ -157,13 +157,65 @@ func (r *Repo) fileCountsOnDisk(rel string) bool {
 
 // parseLossy reports whether the parse of a file of the language lang, partial when its tree holds an error,
 // may have cost the file declarations.
-// A TypeScript parse costs none when every error lies inside a function body whose delimiters parsed,
+// A TypeScript or Rust parse costs none when every error lies inside a function body whose delimiters parsed,
 // since no declaration is read from such a body; any other partial parse may.
 func parseLossy(lang string, root *ts.Node, partial bool) bool {
-	if lang == string(glyph.TypeScript) {
-		return partial && typeScriptErrorOutsideBodies(root)
+	bodies, ok := lossFreeBodies[lang]
+	if !ok {
+		return partial
 	}
-	return partial
+	return partial && errorOutsideBodies(root, bodies)
+}
+
+// lossFreeBodies holds, per language, the function bodies a parse error may lie in without costing the file declarations.
+var lossFreeBodies = map[string]functionBodies{
+	string(glyph.TypeScript): typeScriptFunctionBodies,
+	string(glyph.Rust):       rustFunctionBodies,
+}
+
+// functionBodies names the bodies of one language's functions:
+// the kinds of node whose body field holds one, and the delimiters each kind of body opens and closes with.
+type functionBodies struct {
+	functions  map[string]bool
+	delimiters map[string][2]string
+}
+
+// errorOutsideBodies reports whether the tree under n holds a parse error outside every intact function body bodies names.
+// A body is intact when both its delimiters parsed.
+// No declaration is read from a function body, so an error confined to one leaves the file's symbols complete.
+func errorOutsideBodies(n *ts.Node, bodies functionBodies) bool {
+	if n.IsError() || n.IsMissing() {
+		return true
+	}
+	if !n.HasError() {
+		return false
+	}
+	var body *ts.Node
+	if bodies.functions[n.Kind()] {
+		body = n.ChildByFieldName("body")
+	}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		child := n.Child(i)
+		if body != nil && child.Id() == body.Id() && intactBody(child, bodies) {
+			continue
+		}
+		if errorOutsideBodies(child, bodies) {
+			return true
+		}
+	}
+	return false
+}
+
+// intactBody reports whether body, a function's body, is of a kind bodies names
+// and opens and closes with that kind's delimiters, both of which parsed.
+func intactBody(body *ts.Node, bodies functionBodies) bool {
+	delimiters, ok := bodies.delimiters[body.Kind()]
+	count := body.ChildCount()
+	if !ok || count < 2 {
+		return false
+	}
+	opening, closing := body.Child(0), body.Child(count-1)
+	return opening.Kind() == delimiters[0] && !opening.IsMissing() && closing.Kind() == delimiters[1] && !closing.IsMissing()
 }
 
 // lineCount returns the number of lines in src:
@@ -185,7 +237,7 @@ func lineCount(src []byte) int {
 // A TypeScript or Rust file's unit is its path, by TypeScriptUnit or RustUnit, when fileCounts counts the file;
 // such a file whose path spells no unit, or that does not count, has every id dropped.
 // A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
-// A parse error makes the record lossy unless it lies wholly inside an intact TypeScript function body.
+// A parse error makes the record lossy unless it lies wholly inside an intact TypeScript or Rust function body.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
 // A Python, TypeScript or Rust file with no unit is lossy too.

@@ -124,6 +124,7 @@ func TestRunName_LangFlag(t *testing.T) {
 	}{
 		{"Python", "python", "app.shapes", "Widget", "def draw(self)", "app.shapes#Widget.draw"},
 		{"TypeScript", "typescript", "src/a.ts", "Cart", "add(x: number): void", "src/a.ts#Cart.add"},
+		{"Rust", "rust", "src/a.rs", "Error.From<io::Error>", "fn from(e: io::Error) -> Self", "src/a.rs#Error.From<io::Error>.from"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -146,7 +147,7 @@ func TestRunName_LangFlag(t *testing.T) {
 // TestUsageText_NameVerb pins that usageText carries the name verb's usage line, the --unit flags
 // row, and the --root not-valid-for-name marker, and remains ASCII only.
 func TestUsageText_NameVerb(t *testing.T) {
-	if !strings.Contains(usageText, "quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript] [--owner <chain>] [--text]") {
+	if !strings.Contains(usageText, "quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript|rust] [--owner <chain>] [--text]") {
 		t.Errorf("usageText = %q; want the name usage line", usageText)
 	}
 	if !strings.Contains(usageText, "--unit <unit>") {

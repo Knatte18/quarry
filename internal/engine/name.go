@@ -10,8 +10,11 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 
@@ -22,14 +25,15 @@ import (
 // Declaration is one input to Name: the language the declaration is written in, a unit it will belong to, and the declaration head
 // itself, verbatim.
 type Declaration struct {
-	// Lang is the language the declaration is written in, glyph.Go, glyph.CSharp, glyph.Python or glyph.TypeScript.
+	// Lang is the language the declaration is written in, glyph.Go, glyph.CSharp, glyph.Python, glyph.TypeScript or glyph.Rust.
 	// The zero value is rejected rather than defaulted.
 	Lang glyph.Language
 	// Unit is the glyph unit the declaration will belong to.
 	Unit string
 	// Owner is the dotted owner chain in glyph spelling:
 	// of a C# member, such as "Outer.Box<>", of a Python def or class, such as "Outer.Inner",
-	// or of a TypeScript member, such as "Shop.Cart".
+	// of a TypeScript member, such as "Shop.Cart",
+	// or of a Rust item, such as "Token" or "Error.From<io::Error>", a trait qualifier coming last.
 	// A Go declaration carries no owner: a Go method states its receiver in the head.
 	Owner string
 	// Decl is the declaration head, verbatim.
@@ -72,7 +76,7 @@ const (
 	NameReasonInternal = "internal"
 	// NameReasonOwnerNotAllowed marks a Go declaration that carries an owner.
 	NameReasonOwnerNotAllowed = "owner_not_allowed"
-	// NameReasonInvalidContainer marks a C#, Python or TypeScript declaration whose unit or owner is not a valid container.
+	// NameReasonInvalidContainer marks a C#, Python, TypeScript or Rust declaration whose unit or owner is not a valid container.
 	// It also marks a head that mints an id outside the requested one.
 	NameReasonInvalidContainer = "invalid_container"
 )
@@ -164,10 +168,10 @@ func nameExtract(strategy Strategy, grammar, unit string, src []byte) (syms []Sy
 func nameLanguageFailure(d Declaration) NameResult {
 	reason := string(glyph.ReasonUnsupportedLanguage)
 	if d.Lang == "" {
-		return nameFailure(d, reason, `language is unset; set Lang to "go", "csharp", "python" or "typescript"`)
+		return nameFailure(d, reason, `language is unset; set Lang to "go", "csharp", "python", "typescript" or "rust"`)
 	}
 	return nameFailure(d, reason,
-		fmt.Sprintf(`language %q is not supported; set Lang to "go", "csharp", "python" or "typescript"`, string(d.Lang)))
+		fmt.Sprintf(`language %q is not supported; set Lang to "go", "csharp", "python", "typescript" or "rust"`, string(d.Lang)))
 }
 
 // nameOne predicts the id and kind for one Declaration.
@@ -175,7 +179,7 @@ func nameLanguageFailure(d Declaration) NameResult {
 // gate the language and owner, look up the Go strategy, build the synthetic source, extract, and retry once on a partial parse.
 // It then counts the resulting symbols and validates the single symbol's id by round-tripping it through glyph.Parse.
 // The gate runs before any source is synthesised.
-// A C#, Python or TypeScript declaration goes to its own maker.
+// A C#, Python, TypeScript or Rust declaration goes to its own maker.
 // Any other language but glyph.Go, the zero value included, is never defaulted.
 // A Go declaration with an owner is rejected, since a Go method carries its receiver in the head.
 func nameOne(d Declaration) NameResult {
@@ -186,6 +190,8 @@ func nameOne(d Declaration) NameResult {
 		return namePython(d)
 	case glyph.TypeScript:
 		return nameTypeScript(d)
+	case glyph.Rust:
+		return nameRust(d)
 	}
 	if d.Lang != glyph.Go {
 		return nameLanguageFailure(d)
@@ -521,7 +527,9 @@ func nameTypeScript(d Declaration) NameResult {
 	}
 	parsed := false
 	for _, innermost := range innermostShells {
-		kept, drop, shellParsed, err := nameTypeScriptInShell(strategy, d, owner, innermost)
+		kept, drop, shellParsed, err := nameCompletedInShell(strategy, TypeScriptGrammar(d.Unit), d.Unit, func(completion string) ([]byte, int, int) {
+			return typeScriptShellSource(owner, innermost, d.Decl, completion)
+		})
 		if err != nil {
 			return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
 		}
@@ -544,15 +552,17 @@ func nameTypeScript(d Declaration) NameResult {
 	return nameFailure(d, NameReasonNoDeclaration, "declaration declares no symbol")
 }
 
-// nameTypeScriptInShell parses d's head inside owner's shells, innermost naming the keyword of the last shell.
+// nameCompletedInShell parses a head completed with " {}", and failing that with ";", inside the shell source builds,
+// with the grammar named grammar and the unit unit.
+// build returns the source for one completion and the head's byte range in it, completion excluded.
 // It returns the declarations minted from the head under the first completion that parses whole,
 // or the first id the strategy dropped from it.
 // parsed is false when no completion parses whole.
-func nameTypeScriptInShell(strategy Strategy, d Declaration, owner []string, innermost string) (kept []Symbol, drop *DroppedSymbol, parsed bool, err error) {
+func nameCompletedInShell(strategy Strategy, grammar, unit string, build func(completion string) (src []byte, headStart, headEnd int)) (kept []Symbol, drop *DroppedSymbol, parsed bool, err error) {
 	for _, completion := range []string{" {}", ";"} {
-		src, headStart, headEnd := typeScriptShellSource(owner, innermost, d.Decl, completion)
+		src, headStart, headEnd := build(completion)
 		completedEnd := headEnd + len(completion)
-		syms, dropped, partial, err := nameExtract(strategy, TypeScriptGrammar(d.Unit), d.Unit, src)
+		syms, dropped, partial, err := nameExtract(strategy, grammar, unit, src)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -717,6 +727,279 @@ func typeScriptTrailingCommentStart(head string) int {
 		}
 	}
 	return len(head)
+}
+
+// nameRust predicts the id and kind for one Rust Declaration.
+// It validates the unit and owner chain and parses the head inside the shells rustShellOrder lists, in turn,
+// completed with " {}", and failing that with ";".
+// It answers from the first shell that parses whole and mints a glyphed declaration whose owner chain is the requested one.
+// No shell builds a trait body, and the order of the shells follows Rust's naming convention, which is a lint and no rule:
+// a fn head under a CamelCase module owner is predicted a method where extraction says function,
+// one under a snake_case type owner a function where extraction says method,
+// and one under a trait owner gets the kind an impl would mint.
+// The predicted id is exact either way.
+func nameRust(d Declaration) NameResult {
+	owner, err := nameRustContainer(d)
+	if err != nil {
+		return nameFailure(d, NameReasonInvalidContainer, err.Error())
+	}
+
+	strategy, ok := StrategyFor(string(glyph.Rust))
+	if !ok {
+		err := fmt.Errorf("engine: no Strategy registered for language %q", glyph.Rust)
+		return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
+	}
+
+	parsed := false
+	var outside *Symbol
+	for _, shell := range rustShellOrder(owner) {
+		kept, drop, shellParsed, err := nameCompletedInShell(strategy, string(glyph.Rust), d.Unit, func(completion string) ([]byte, int, int) {
+			return rustShellSource(owner, shell, d.Decl, completion)
+		})
+		if err != nil {
+			return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
+		}
+		if drop != nil {
+			return nameGlyphFailure(d, drop.Err)
+		}
+		parsed = parsed || shellParsed
+		if len(kept) == 0 {
+			continue
+		}
+		sym, ok := outermostSymbol(kept)
+		if !ok {
+			return nameFailure(d, NameReasonSeveralDeclarations,
+				fmt.Sprintf("declaration declares %d symbols; exactly one is required", len(kept)))
+		}
+		if sym.Glyph.Unit == d.Unit && slices.Equal(sym.Glyph.Owner, owner) {
+			return nameRustAnswer(d, sym)
+		}
+		if outside == nil {
+			outside = &sym
+		}
+	}
+	switch {
+	case outside != nil:
+		return nameFailure(d, NameReasonInvalidContainer, fmt.Sprintf("declaration mints %s outside the requested container %s#%s",
+			outside.ID, d.Unit, strings.Join(owner, ".")))
+	case !parsed:
+		return nameFailure(d, NameReasonParse, "declaration does not parse")
+	default:
+		return nameFailure(d, NameReasonNoDeclaration, "declaration declares no symbol")
+	}
+}
+
+// nameRustAnswer answers d with sym, failing when sym's id does not round-trip through glyph.Parse.
+func nameRustAnswer(d Declaration, sym Symbol) NameResult {
+	parsed, err := glyph.Parse(glyph.Rust, sym.ID)
+	if err != nil {
+		return nameGlyphFailure(d, err)
+	}
+	if roundTripped := parsed.String(); roundTripped != sym.ID {
+		internalErr := fmt.Errorf("engine: id round trip mismatch: %q parsed and printed back as %q", sym.ID, roundTripped)
+		return nameFailure(d, NameReasonInternal, "internal error: "+internalErr.Error())
+	}
+	return NameResult{Unit: d.Unit, Target: d.Decl, ID: sym.ID, Kind: sym.Kind}
+}
+
+// nameGlyphFailure builds the failure for d from err, an id's glyph.Parse error, carrying its reason word when it has one.
+func nameGlyphFailure(d Declaration, err error) NameResult {
+	reason := ""
+	var parseErr *glyph.ParseError
+	if errors.As(err, &parseErr) {
+		reason = string(parseErr.Reason)
+	}
+	return nameFailure(d, reason, err.Error())
+}
+
+// nameRustContainer validates d's unit as a Rust unit and returns the owner chain's components.
+// Each component must be an identifier, except that the last, after at least one other, may be a trait qualifier
+// in its canonical spelling, which keeps braces and spaces out of the shells' names.
+func nameRustContainer(d Declaration) ([]string, error) {
+	if _, err := glyph.Parse(glyph.Rust, d.Unit+"#"); err != nil {
+		return nil, fmt.Errorf("unit %q is not a Rust unit: %w", d.Unit, err)
+	}
+	if d.Owner == "" {
+		return nil, nil
+	}
+	parsed, err := glyph.Parse(glyph.Rust, d.Unit+"#"+d.Owner+".x")
+	if err != nil {
+		return nil, fmt.Errorf("owner %q is not a chain of Rust identifiers ending in an optional trait qualifier: %w", d.Owner, err)
+	}
+	return parsed.Owner, nil
+}
+
+// rustShell is a way of opening a Rust owner chain around a head.
+type rustShell int
+
+const (
+	// rustModuleShell opens every owner as an inline module.
+	rustModuleShell rustShell = iota
+	// rustImplShell opens every owner but the last as an inline module and the last as an inherent impl.
+	rustImplShell
+	// rustTraitImplShell opens every owner but the last two as an inline module,
+	// and the last two as an impl of the last, a trait, for the second-to-last.
+	rustTraitImplShell
+)
+
+// rustShellOrder returns the shells the maker tries for owner, in order.
+// An innermost owner whose first character is a lower-case letter or "_" names a module by Rust's naming convention,
+// so the module shell comes first, then the impl shell and the trait-impl shell;
+// any other innermost owner names a type, so the impl shell and the trait-impl shell come first, then the module shell.
+// The trait-impl shell is tried only for a chain of at least two owners,
+// and a head with no owner is parsed in the module shell alone, which opens nothing.
+func rustShellOrder(owner []string) []rustShell {
+	if len(owner) == 0 {
+		return []rustShell{rustModuleShell}
+	}
+	impls := []rustShell{rustImplShell}
+	if len(owner) >= 2 {
+		impls = append(impls, rustTraitImplShell)
+	}
+	first, _ := utf8.DecodeRuneInString(owner[len(owner)-1])
+	if first == '_' || unicode.IsLower(first) {
+		return append([]rustShell{rustModuleShell}, impls...)
+	}
+	return append(impls, rustModuleShell)
+}
+
+// rustShellName returns an owner component as a shell spells it:
+// with its leading identifier raw, so that a reserved word parses.
+// A component that is a word Rust cannot spell raw is returned as it is.
+func rustShellName(component string) string {
+	switch component {
+	case "crate", "self", "Self", "super":
+		return component
+	}
+	return "r#" + component
+}
+
+// rustShellSource builds the source the maker parses a Rust head inside: owner's components opened as shell says.
+// The head and then the completion are spliced into the innermost body,
+// with the completion ahead of any "//" comment on the head's last line, which follows on a line of its own.
+// It returns the head's byte range in src, completion and that trailing comment excluded.
+func rustShellSource(owner []string, shell rustShell, head, completion string) (src []byte, headStart, headEnd int) {
+	modules := len(owner)
+	switch shell {
+	case rustImplShell:
+		modules--
+	case rustTraitImplShell:
+		modules -= 2
+	}
+	var b strings.Builder
+	for _, component := range owner[:modules] {
+		b.WriteString("mod " + rustShellName(component) + " {\n")
+	}
+	closers := modules
+	switch shell {
+	case rustImplShell:
+		b.WriteString("impl " + rustShellName(owner[modules]) + " {\n")
+		closers++
+	case rustTraitImplShell:
+		b.WriteString("impl " + rustShellName(owner[modules+1]) + " for " + rustShellName(owner[modules]) + " {\n")
+		closers++
+	}
+	headStart = b.Len()
+	cut := rustTrailingCommentStart(head)
+	b.WriteString(head[:cut])
+	headEnd = b.Len()
+	b.WriteString(completion + "\n")
+	b.WriteString(head[cut:] + "\n")
+	b.WriteString(strings.Repeat("}\n", closers))
+	return []byte(b.String()), headStart, headEnd
+}
+
+// rustTrailingCommentStart returns the byte offset in head at which a "//" comment on head's last line starts.
+// It returns len(head) when the last line has none.
+// A "//" inside a string or character literal, or inside a block comment, which nests, does not start a comment;
+// a lifetime's quote opens no literal.
+func rustTrailingCommentStart(head string) int {
+	for i := 0; i < len(head); {
+		if end, ok := rustRawStringEnd(head, i); ok {
+			i = end
+			continue
+		}
+		switch {
+		case head[i] == '"':
+			i++
+			for i < len(head) && head[i] != '"' {
+				if head[i] == '\\' {
+					i++
+				}
+				i++
+			}
+			i++
+		case head[i] == '\'' && strings.HasPrefix(head[i+1:], `\`):
+			// The search starts past the escaped character, which may itself be a quote.
+			from := min(i+3, len(head))
+			closing := strings.IndexByte(head[from:], '\'')
+			if closing < 0 {
+				return len(head)
+			}
+			i = from + closing + 1
+		case head[i] == '\'':
+			_, size := utf8.DecodeRuneInString(head[i+1:])
+			if next := i + 1 + size; next < len(head) && head[next] == '\'' {
+				i = next + 1
+			} else {
+				i++
+			}
+		case strings.HasPrefix(head[i:], "/*"):
+			depth := 0
+			for i < len(head) {
+				if strings.HasPrefix(head[i:], "/*") {
+					depth++
+					i += 2
+				} else if strings.HasPrefix(head[i:], "*/") {
+					depth--
+					i += 2
+					if depth == 0 {
+						break
+					}
+				} else {
+					i++
+				}
+			}
+			if depth > 0 {
+				return len(head)
+			}
+		case strings.HasPrefix(head[i:], "//"):
+			newline := strings.IndexByte(head[i:], '\n')
+			if newline < 0 {
+				return i
+			}
+			i += newline
+		default:
+			i++
+		}
+	}
+	return len(head)
+}
+
+// rustRawStringOpening matches the opening of a raw, raw byte or raw C string, capturing its "#" run.
+var rustRawStringOpening = regexp.MustCompile(`^[bc]?r(#*)"`)
+
+// rustRawStringEnd returns the byte offset just past the raw string literal that opens at head[i:].
+// ok is false when none opens there, which includes an "r" inside an identifier.
+// An unclosed literal ends at len(head).
+func rustRawStringEnd(head string, i int) (end int, ok bool) {
+	if i > 0 {
+		previous, _ := utf8.DecodeLastRuneInString(head[:i])
+		if previous == '_' || unicode.IsLetter(previous) || unicode.IsDigit(previous) {
+			return 0, false
+		}
+	}
+	opening := rustRawStringOpening.FindStringSubmatch(head[i:])
+	if opening == nil {
+		return 0, false
+	}
+	closing := `"` + opening[1]
+	body := i + len(opening[0])
+	length := strings.Index(head[body:], closing)
+	if length < 0 {
+		return len(head), true
+	}
+	return body + length + len(closing), true
 }
 
 // nameOwnerHint appends to message that a C# member head needs an owner, when d carries none.

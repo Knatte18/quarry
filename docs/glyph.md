@@ -8,11 +8,12 @@ stone, which is where quarry's names come from.
 This document is the contract. `docs/rewrite-plan.md` says how quarry implements it; Loomyard's plan
 format adopts it for card targets. Anything not stated here is not part of the contract.
 
-Go, C#, Python and TypeScript are implemented, for every verb.
+Go, C#, Python, TypeScript and Rust are implemented, for every verb.
 Python reads `.py` files only; `.pyi` stubs are not read.
 TypeScript reads `.ts`, `.mts`, `.cts` and `.tsx` files, declaration files such as `env.d.ts` included.
+Rust reads `.rs` files only.
 
-## 1. One form, four alphabets
+## 1. One form, five alphabets
 
 ```
 glyph = unit "#" member
@@ -47,6 +48,9 @@ Glyphs are case-sensitive and each symbol has exactly one glyph. No short form, 
 | `loomyard.engine.layout#Beta.Inner.handle` | Python | method on class `Inner` nested in `Beta`, module `loomyard/engine/layout.py` |
 | `src/app/cart.ts#Cart.add` | TypeScript | method `add` on class `Cart`, file `src/app/cart.ts` |
 | `src/app/cart.ts#` | TypeScript | the file `src/app/cart.ts` itself |
+| `src/ring.rs#Ring.push` | Rust | method `push` in an `impl` block of `Ring`, file `src/ring.rs` |
+| `src/token.rs#Token.Display.fmt` | Rust | method `fmt` in `impl Display for Token` |
+| `src/ring.rs#` | Rust | the file `src/ring.rs` itself |
 | `Loomyard.Engine.Layout#Renderer.Draw(int)` | C# | the `Draw` overload taking one `int` |
 | `Loomyard.Engine.Layout#Renderer.Title` | C# | property `Title` |
 
@@ -58,9 +62,10 @@ Glyphs are case-sensitive and each symbol has exactly one glyph. No short form, 
 | Python | the module | its dotted path from the source root, which is what `__module__` holds: `loomyard.engine.layout`; a package's own `__init__.py` symbols use the package: `loomyard.engine` |
 | C# | the namespace | as declared: `Loomyard.Engine.Layout` |
 | TypeScript | the file | its path relative to the repository root, extension included: `src/app/cart.ts` |
+| Rust | the file | its path relative to the repository root, extension included: `src/ring.rs` |
 
 Unique by construction in each language: two Go directories cannot share a path, two TypeScript
-files cannot share a path, two Python
+or Rust files cannot share a path, two Python
 modules cannot share a dotted path, and C# types are unique within a namespace by the compiler's
 rules. Nothing is enforced by quarry and nothing depends on a repository's naming discipline.
 The C# guarantee is per assembly, not per repository: a repository holding several assemblies can
@@ -107,6 +112,15 @@ Unit corner cases:
   gets no glyphs and its record is lossy; its path self glyph, spelled by the Go unit alphabet, still addresses it.
   A file counts when it is regular, no symlink is on its path and the ignore set does not match it.
   TypeScript files take no part in the vote that picks a Go package for a directory.
+- **Rust, the unit is the path.** The unit is the file's repository-relative path with its extension,
+  which is `.rs` in lower case: `src/ring.rs`.
+  `mod.rs`, `lib.rs` and `main.rs` are units of their own, never their directory's or crate's, so `src/parser/mod.rs#` is a file, not the module `parser`.
+  Every segment follows the Go unit rules, and the last must end in `.rs`:
+  `src/ring#Ring` and `src/ring.RS#Ring` are rejected.
+  A file whose path the alphabet cannot spell, such as one with a space in a segment or an upper-case extension,
+  gets no glyphs and its record is lossy; its path self glyph, spelled by the Go unit alphabet, still addresses it.
+  A file counts when it is regular, no symlink is on its path and the ignore set does not match it.
+  Rust files take no part in the vote that picks a Go package for a directory.
 
 In the self form (§3) the left half is the thing's own repository-relative path or unit name,
 whichever the language spells, and what a trailing `#` means differs per language:
@@ -117,12 +131,14 @@ whichever the language spells, and what a trailing `#` means differs per languag
 | Python | the module or package itself, which is the file; Python has no separate file self glyph |
 | C# | the namespace itself; the C# alphabet has no file-level unit, so it has no file self glyph |
 | TypeScript | the file itself, which is the unit; the Go alphabet spells the same string as the path self glyph of that file |
+| Rust | the file itself, which is the unit; the Go alphabet spells the same string as the path self glyph of that file |
 
 A `.cs` file is still addressable as a whole: its path self glyph, such as `Norce.Models/Foo.cs#`,
 is spelled by the Go unit alphabet, which spells any repository-relative path. The C# alphabet
 itself never produces it.
 A TypeScript file's self glyph, `src/app/cart.ts#`, is spelled by the TypeScript alphabet,
 and the Go alphabet spells the same string as that file's path self glyph (§5).
+A Rust file's self glyph, `src/ring.rs#`, is spelled the same way.
 
 The external test unit's self glyph is well-formed and parses like any other. It always resolves
 `not_found`, with the unit reported as found: the pseudo-unit, `internal/logger_test`, has no
@@ -147,7 +163,7 @@ changing:
 The member is the symbol's own name, preceded by the names of the types that enclose it, outermost
 first, joined with `.`.
 
-An empty member is the self form (§1), in every alphabet: that much is shared. For Go and TypeScript,
+An empty member is the self form (§1), in every alphabet: that much is shared. For Go, TypeScript and Rust,
 and only for them, removing the trailing `#` yields the plain repository-relative path in both directions with no
 other conversion — this holds only because their unit is itself spelled as a repository-relative
 path (§2). It does not hold unscoped: a Python dotted module and a C# namespace are not
@@ -155,7 +171,7 @@ repository-relative paths, so stripping the trailing `#` from a Python or C# sel
 yield one. This direction is exposed as `UnitPath()` on the parsed `Glyph`, which answers the path
 from the unit half and reports whether the glyph's alphabet spells units as paths at all, so no
 consumer performs the strip itself.
-A TypeScript glyph's path is the file, where a Go glyph's is a directory.
+A TypeScript or Rust glyph's path is the file, where a Go glyph's is a directory.
 
 **Go.** `Name` for a package-level `func`, `type`, `const` or `var`; `Type.Name` for a method or an
 interface method. The receiver type is half the key — `dualHandler.Handle` and
@@ -193,6 +209,29 @@ Reserved words are identifiers, since TypeScript admits them as member names: `s
 No parentheses: overloads are one runtime symbol, so a glyph never carries a parameter list or type parameters,
 and `src/a.ts#Cart.add(number)` and `src/a.ts#Cart.2d` are rejected.
 Declarations TypeScript merges into one symbol share one glyph and resolve `multipart` (§5).
+
+**Rust.** `name` for an item at the top of a file, in an inline `mod` body or in an `extern` block; `Owner.name` for an item of a trait or an `impl` block.
+The owner chain runs outermost first through inline modules, traits and impl self types: `src/lib.rs#x.Parser.parse`, `src/ring.rs#Ring.push`.
+An `impl` block's items are owned by its self type, the last segment of the type's path with its generic arguments dropped:
+`impl<T> crate::buf::Ring<T>` owns its items as `Ring`.
+A trait impl appends the trait, the last segment of its path, as a qualifier after the self type: `src/token.rs#Token.Display.fmt`.
+The qualifier keeps its generic arguments in their canonical spelling, `src/a.rs#Error.From<io::Error>.from`, which keeps `From<io::Error>` and `From<ParseIntError>` apart.
+A qualifier is only ever the second-to-last component, after at least one owner;
+a `<` in any other component is rejected, with the bare name as the fix.
+The canonical spelling, `CanonicalRustType` (§6), removes comments and whitespace except one space between two adjacent words,
+removes every lifetime with the `,` or `+` that joins it, removes a `for<...>` binder, and keeps everything else as the source writes it:
+`From<&'a str>` is `From<&str>`, and `From<fn() -> u8>` is `From<fn()->u8>`.
+`Parse` rejects a qualifier not in this spelling and names the canonical spelling as the fix.
+A blanket `impl<T: Bound> Tr for T` is owned by `T` as written, so `src/a.rs#T.Tr.method` renames with the type parameter.
+An impl on a type that is not a type path, such as a reference, a slice or a tuple, has no glyphs.
+An impl in another file than its type keeps its items in its own file's unit.
+A `macro_rules!` macro's name ends in `!`, and only the last component may: `src/a.rs#vec_of!`, `src/lib.rs#x.helper!`.
+A raw identifier is never part of a glyph, since Rust reads `r#type` and `type` as one identifier:
+`src/a.rs#Lexer.type` is the glyph, and `src/a.rs#Lexer.r#type` is rejected with the bare spelling as the fix.
+Every unit segment follows §2 and every member component is an identifier: a letter or `_`, then letters, digits and `_`, and not `_` alone.
+Reserved words are identifiers, since a raw identifier admits them.
+No parentheses and no type parameters on a name: `src/a.rs#run()` and `src/a.rs#Ring<T>.push` are rejected.
+Rust has no overloading, and every glyph is one declaration.
 
 **C#.** `Type.Name` for members, nested types chain, `Outer.Inner.Name`. **A method, constructor,
 finalizer, operator or indexer always carries its parameter types**, in parentheses (brackets for an
@@ -268,6 +307,7 @@ Which declarations get a glyph:
 | Go | package-level `func`, `type`, `const`, `var`; methods; interface methods | struct fields, local declarations |
 | Python | `class`, `def` and `async def` at module level, in a class and in a def, nested defs included, through compound-statement blocks | assignments, class-level attributes, lambdas, comprehensions, `type` statements, overload stubs |
 | TypeScript | `class`, `interface`, `type`, `enum`, `namespace` and `module` named by an identifier or a dotted name, functions and function signatures, and `const`, `let` and `var` declarators named by an identifier, at the top of a file or in a namespace body; methods, constructors, accessors and fields of a class, method and property signatures of an interface, and enum members, named by an identifier | declarations inside function bodies and non-namespace blocks, destructuring declarators, class and object expression members, object-literal type members, call, construct and index signatures, constructor parameter properties, private-name, computed, string and numeric member names, an anonymous `export default`, and `declare module "x"` and `declare global` blocks |
+| Rust | `struct`, `enum`, `union`, `trait`, `type` alias and inline `mod` with a body, functions and function signatures, `const`, `static` and `macro_rules!` macros, at the top of a file, in an inline module body or in an `extern` block; functions, function signatures, associated `const` and associated types of a trait body or an `impl` block | declarations inside function bodies and other blocks, items generated by macro invocations, `mod x;` without a body, `use` and `extern crate` declarations, enum variants, struct and union fields, an anonymous `const _`, and the items of an impl whose self type is not a type path |
 | C# | types at any nesting depth (class, struct, interface, enum, record, record struct, delegate); methods, finalizers, instance, static and primary constructors, properties and a record's positional parameters, fields (one per declarator), constants and enum members, events, indexers, operators and conversion operators | locals, lambdas, local functions, accessors, members of a C# 14 `extension` block, a class or struct primary constructor's parameters, and any member declared in a namespace body or the compilation unit outside a type |
 
 A Python glyph's kind is `type` for a class, `method` for a def in a class body and `function` for any other def.
@@ -286,6 +326,19 @@ whose own braces or parentheses parsed, leaves the file whole, since no glyph co
 any other parse error makes the file `lossy`.
 The pinned grammar, tree-sitter-typescript v0.23.2, cannot parse an import type as a call's type argument,
 as in `importOriginal<typeof import("./a")>()`, so a file writing one outside a function body is `lossy`.
+
+A Rust glyph's kind is `type` for a struct, enum, union, trait, type alias and inline `mod`, and for an associated type,
+and `function` for a function and a function signature, which is `method` in a trait body or an `impl` block.
+A `const` is `const`, a `static` is `var`, and a `macro_rules!` macro is `macro`, the kind word only Rust emits.
+A span starts at the first outer attribute or outer doc comment of the run directly above the item, whichever comes first,
+and the doc comments of that run are the symbol's doc.
+A parse error lying wholly inside the block body of a function or method, whose own braces parsed, leaves the file whole,
+since no glyph comes from such a body; any other parse error makes the file `lossy`.
+A path the unit alphabet cannot spell, and a minted id that does not parse, make it `lossy` too.
+A macro invocation's arguments and a `macro_rules!` definition's rules are token trees to the grammar, so unexpanded macro syntax raises no parse error.
+The pinned grammar, tree-sitter-rust v0.24.2, has three gaps outside any function body:
+`safe fn` and `safe static` in an `extern` block, and an `#[unsafe(...)]` attribute such as `#[unsafe(no_mangle)]`, are parse errors,
+so a file writing one is `lossy`.
 
 A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`, `const`, `event`,
 `indexer` or `operator`; Go never emits the last five of those words. A record's positional
@@ -351,11 +404,19 @@ TypeScript merges the declarations of one name in one file into one symbol in th
 Any other set of several matches, such as two implementations of one function, is `ambiguous`.
 A member of an owner that is declared several times without merging is not a part.
 
+A Rust glyph needs no listing either: a lookup parses the one named file and nothing else, and answers in every repository, whether or not it holds Rust files.
+A unit is found when its file counts (§2); a gitignored file, or one behind a symlink, answers `not_found` with `unit: not_found`.
+Rust has no declaration merging, so a Rust glyph is never `multipart`: it answers `found`, `ambiguous` or `not_found`.
+An item repeated in one file under different `#[cfg]` attributes is `ambiguous`.
+So is a method name declared by two impls whose self types or traits spell one glyph, because they differ only in a path prefix or in generic arguments:
+`impl a::Ring` and `impl b::Ring` both own `Ring.push`.
+`expand` of a type, a trait or an inline module lists the members declared in that file only, trait-qualified ones included.
+
 | status | meaning |
 |---|---|
 | `found` | exactly one declaration |
 | `multipart` | one symbol the language lets be declared in several places: Go `init`, a C# `partial` type or partial method, a Python property and its accessors. Every part is returned. For C# it applies when every match carries the `partial` modifier and all are of one kind; for Python when the matches are one first declaration and its `@N.<attr>` parts (§3); for TypeScript when the matches are one first declaration and the declarations merged with it (below) |
-| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one scope or in both files minting one unit, a TypeScript name declared several times without merging, or a match in several alphabets (below). The candidates are returned, with their files; nothing is chosen |
+| `ambiguous` | several *different* declarations match: Go build-tag duplicates, a C# non-partial duplicate such as the two branches of an `#if`/`#else`, a C# member glyph that an explicit interface qualifier and a nested type both spell (§3), a Python name defined twice in one scope or in both files minting one unit, a TypeScript name declared several times without merging, a Rust item declared several times in one file such as under different `#[cfg]` attributes, or a match in several alphabets (below). The candidates are returned, with their files; nothing is chosen |
 | `not_found` | no declaration matches. A C# method glyph without parentheses is `not_found`, not "all overloads". The answer also says whether the unit exists: `unit: found` when the directory, module or namespace is there and only the member is missing, `unit: not_found` otherwise. A Create card needs the first; a misspelled unit gives the second |
 
 C# parameters are part of the match. A glyph without parentheses matches only a declaration that
@@ -372,7 +433,7 @@ Resolution never guesses. There is no fuzzy matching, no case folding, no "did y
 that does not resolve is `not_found`; a caller that wants to see what exists asks `toc` or
 `expand`.
 
-In a repository with more than one language the glyph is tried against every alphabet that parses it, Go, C#, Python and TypeScript, and each accepting alphabet answers on its own.
+In a repository with more than one language the glyph is tried against every alphabet that parses it, Go, C#, Python, TypeScript and Rust, and each accepting alphabet answers on its own.
 A Go unit that is a single path segment can spell the same string as a C# namespace: the directory `Norce.Models` and the namespace `Norce.Models` both give `Norce.Models#Foo`.
 A Python module can spell it too.
 If one alphabet matches, its answer stands, exactly as it would in a repository of one language.
@@ -406,8 +467,19 @@ so it can be `not_found` with `unit: not_found`, where it would be rejected with
 When Python and TypeScript are the only alphabets that parse a target and no `.py` file counts, Python's answer is dropped:
 `cart.ts#Store.default` answers `not_found` from TypeScript alone.
 
+A unit holding a `/` is parsed by Go and Rust too, so `src/ring.rs#Ring` is also read as a member of the Go directory `src/ring.rs`.
+No such directory exists, and Rust's answer stands.
+A root-level unit such as `lib.rs` is also a valid C# namespace and Python module, so `lib.rs#run` beside a C# namespace `lib.rs` is `ambiguous`,
+with each candidate's `language`.
+The Rust self glyph `src/ring.rs#` and the Go path self glyph of the same file are one file:
+when the Go alphabet lists exactly that file, the Rust answer drops out, so the file answers once.
+A target only the Rust alphabet parses, such as `src/a.rs#vec_of!`, is answered by Rust alone in every repository,
+so it can be `not_found` with `unit: not_found`, where it would be rejected without Rust.
+When Python and Rust are the only alphabets that parse a target and no `.py` file counts, Python's answer is dropped, as for TypeScript.
+
 A target that no alphabet parses is rejected with one parse error; Python and TypeScript add no reason of their own.
-It is C#'s when the unit half is a valid C# unit and the member holds a character outside Go's member alphabet (`(`, `[`, `<`, `~`, `@` or a space), so `Foo.Bar#Draw(Int32)` is told its canonical spelling.
+It is Rust's when the unit half is a valid Rust unit, ahead of C#'s, so `a.rs#run()` is told that a Rust member has no parameter list.
+Otherwise it is C#'s when the unit half is a valid C# unit and the member holds a character outside Go's member alphabet (`(`, `[`, `<`, `~`, `@` or a space), so `Foo.Bar#Draw(Int32)` is told its canonical spelling.
 It is Go's otherwise, so `a/b#Draw(int)` keeps Go's reason.
 
 `toc` takes paths; `resolve` takes glyphs. A bare repository-relative path handed to `resolve` is
@@ -460,6 +532,29 @@ Bound: an owner is shelled as a class or a namespace, never an interface or an e
 so a property head under an interface owner is predicted `field` where extraction says `property`,
 and a member head under an enum owner is predicted `field` where extraction says `const`; the id is exact.
 
+`name --lang rust` takes a unit that parses as a Rust unit, an owner chain and a head, and reads no repository.
+It completes the head by appending ` {}`, and failing that `;`, taking the first completion that parses without error.
+A completion goes ahead of a `//` comment on the head's last line.
+A head with no owner is parsed as completed, with no shell.
+Otherwise it tries these shells, and answers from the first that parses without error and mints a glyphed declaration whose owner chain equals the requested one:
+
+- the impl shell: the outer owners as `mod <owner> { }` and the innermost as `impl <owner> { }`;
+- the trait-impl shell, tried only when the chain has at least two owners: the outer owners as `mod`, and the last two as `impl <last> for <second-to-last> { }`;
+- the module shell: every owner as `mod <owner> { }`.
+
+The order follows Rust's lint-enforced naming convention for the innermost owner.
+An owner whose first character is a lower-case letter or `_` is tried with the module shell first, then the impl shell and the trait-impl shell.
+Any other owner is tried with the impl shell, the trait-impl shell and then the module shell.
+It answers `invalid_container` for a unit that is not a Rust unit, for an owner component that is not an identifier or a canonical qualifier,
+and for a qualifier owner anywhere but last;
+`no_declaration` when no shell mints a glyphed declaration.
+Owner `Token`, head `fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result` and unit `src/a.rs` give `src/a.rs#Token.fmt`, kind `method`;
+owner chain `Error.From<io::Error>` and head `fn from(e: io::Error) -> Self` give `src/a.rs#Error.From<io::Error>.from`.
+Bound: the naming convention is a lint, not a rule, and no shell builds a trait body.
+A `fn` head under a CamelCase module owner is predicted `method` where extraction says `function`,
+one under a snake_case type owner is predicted `function` where extraction says `method`,
+and a head under a trait owner gets the kind an impl would mint; the id is exact.
+
 A `#` in any path segment is an explicit error at both verbs — `toc` and `resolve` alike reject it,
 never reclassifying the target as the other kind. This sits beside an asymmetry that is not a
 contradiction: the contract above governs what a caller may *name*, while the walk's own
@@ -485,6 +580,11 @@ A later declarator's head opens with its statement's `export`, `declare` and `co
 the second declarator of `export const a = 1, y = (a: number) => a` has the head `export const y = (a: number) =>`.
 A TypeScript `multipart` type, such as a class merged with a namespace, answers `parts` in the same way as C#.
 The set may also hold a part that is not a type, such as a function beside its namespace, whose head is its signature lines.
+A Rust declaration's head runs from its span's start through its signature, up to its body:
+a function's through its parameters, return type and `where` clause,
+and a struct's, enum's, union's or trait's through its generics, supertraits and `where` clause, up to the `{`.
+A tuple or unit struct, a `type` alias and a function signature are their whole item,
+a `const` or `static` runs through its type annotation, an inline `mod` is `mod x` with its visibility, and a macro is `macro_rules! name`.
 
 `enclose` and `delta` read every implemented language.
 A `.py` file is enclosed on the working tree and at a revision, with §2's unit computed from that source's `__init__.py` listing.
@@ -511,6 +611,15 @@ Its exact rename tier substitutes the identifier, and its evidence tier pairs sy
 A renamed or moved file changes its unit, so its symbols report deletes and creates, never renames.
 Renaming an owner changes the owner chain of every symbol in it, so each reports a delete and a create.
 
+A `.rs` file is enclosed on the working tree and at a revision.
+A line inside nested glyphed declarations answers the innermost one, and an attribute or doc comment line answers its item.
+A line outside every glyphed declaration, an `impl` header included, answers `not_found`, with the file's path self glyph, such as `src/a.rs#`, as `unit`
+when the Go unit alphabet spells the path, and with no `unit` when it does not.
+`delta` takes each Rust entry's unit from its path on each side, with no listing, and ignores a unit the caller supplies for it.
+A side is lossy when its record would be.
+Its exact rename tier substitutes the identifier, without a macro's `!`, and its evidence tier pairs symbols with the same unit, owner chain and kind and a different name.
+A renamed file, a renamed owner and a changed trait qualifier change the glyph, so each affected symbol reports a delete and a create.
+
 A `.cs` file is enclosed on the working tree and at a revision like a Go file, and a line outside every member answers `not_found` with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` extracts a `.cs` file's symbols with their own namespaces as units, so a unit the caller supplies for a `.cs` entry is ignored, and a side holding a declaration that got no glyph is reported lossy.
 Its exact rename tier substitutes the identifier without its arity suffix (`Draw<>` as `Draw`) and never pairs an operator, conversion operator, indexer, finalizer or static constructor, since no identifier names them.
@@ -531,14 +640,16 @@ Measured cost (Loomyard, 4-core WSL2, in-process, source read fresh every time):
   here, and it is never optional: the canonical form keeps it, so a self glyph is never printed or
   accepted with it stripped.
 - In Go: package `github.com/Knatte18/quarry/glyph` — pure Go, no cgo, no dependencies, so that
-  any program can import it without the engine. `type Language`, with `Go`, `CSharp`, `Python` and `TypeScript`;
+  any program can import it without the engine. `type Language`, with `Go`, `CSharp`, `Python`, `TypeScript` and `Rust`;
   `type Glyph struct { Lang Language; Unit string; Owner []string; Name string; Params []string }`,
   where `Params` is nil for a glyph without parentheses and non-nil, possibly empty, for one with;
   `Parse(lang Language, s string) (Glyph, error)`; `Glyph.String()`;
   `Self(lang Language, path string) (Glyph, error)`, the compose constructor for the self form;
   `Glyph.IsSelf() bool`, reporting whether a Glyph is one; and
   `CanonicalCSharpType(s string) string`, the canonical spelling of §3 for one parameter type,
-  total and idempotent. `Parse` is the syntactic
+  total and idempotent;
+  `CanonicalRustType(s string) string`, the canonical spelling of §3 for a trait qualifier's generic arguments or a type,
+  likewise total and idempotent. `Parse` is the syntactic
   check: it reads no source and accepts exactly the alphabet of `lang`. The string form is
   canonical; the struct is a view of it.
 

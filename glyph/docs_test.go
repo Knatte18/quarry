@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5, in the Go, C#, Python and TypeScript alphabets.
+// docsAccept is every accept-case example from docs/glyph.md §1, §2, §3 and §5, in the Go, C#, Python, TypeScript and Rust alphabets.
 var docsAccept = []acceptCase{
 	// §1 — the form and the unit: the example table's whole-glyph rows, including the two self-form
 	// rows this task adds.
@@ -173,6 +173,74 @@ var docsAccept = []acceptCase{
 		name: "§5 the path self glyph enclose answers for a file outside every declaration", section: "5",
 		input: "src/a.ts#",
 		want:  Glyph{Lang: Go, Unit: "src/a.ts"},
+	},
+
+	// §1, §2, §3 and §5 — the Rust example rows: methods, the trait qualifier, the self form, a macro,
+	// the path self glyph the Go alphabet spells for the same file, and the targets §5 discusses.
+	{
+		name: "§1 Rust method on a type", section: "1",
+		input: "src/ring.rs#Ring.push",
+		want:  Glyph{Lang: Rust, Unit: "src/ring.rs", Owner: []string{"Ring"}, Name: "push"},
+	},
+	{
+		name: "§1 Rust method of a trait impl", section: "1",
+		input: "src/token.rs#Token.Display.fmt",
+		want:  Glyph{Lang: Rust, Unit: "src/token.rs", Owner: []string{"Token", "Display"}, Name: "fmt"},
+	},
+	{
+		name: "§1 Rust self form, file", section: "1",
+		input: "src/ring.rs#",
+		want:  Glyph{Lang: Rust, Unit: "src/ring.rs"},
+	},
+	{
+		name: "§2 Go path self glyph of a Rust file", section: "2",
+		input: "src/ring.rs#",
+		want:  Glyph{Lang: Go, Unit: "src/ring.rs"},
+	},
+	{
+		name: "§2 Rust mod.rs is a unit of its own", section: "2",
+		input: "src/parser/mod.rs#",
+		want:  Glyph{Lang: Rust, Unit: "src/parser/mod.rs"},
+	},
+	{
+		name: "§3 Rust inline module owner", section: "3",
+		input: "src/lib.rs#x.Parser.parse",
+		want:  Glyph{Lang: Rust, Unit: "src/lib.rs", Owner: []string{"x", "Parser"}, Name: "parse"},
+	},
+	{
+		name: "§3 Rust trait qualifier with a generic argument", section: "3",
+		input: "src/a.rs#Error.From<io::Error>.from",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"Error", "From<io::Error>"}, Name: "from"},
+	},
+	{
+		name: "§3 Rust blanket impl owned by its type parameter", section: "3",
+		input: "src/a.rs#T.Tr.method",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"T", "Tr"}, Name: "method"},
+	},
+	{
+		name: "§3 Rust macro", section: "3",
+		input: "src/a.rs#vec_of!",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Name: "vec_of!"},
+	},
+	{
+		name: "§3 Rust macro in an inline module", section: "3",
+		input: "src/lib.rs#x.helper!",
+		want:  Glyph{Lang: Rust, Unit: "src/lib.rs", Owner: []string{"x"}, Name: "helper!"},
+	},
+	{
+		name: "§3 Rust raw identifier in its bare spelling", section: "3",
+		input: "src/a.rs#Lexer.type",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"Lexer"}, Name: "type"},
+	},
+	{
+		name: "§5 Rust member of a unit holding a slash", section: "5",
+		input: "src/ring.rs#Ring",
+		want:  Glyph{Lang: Rust, Unit: "src/ring.rs", Name: "Ring"},
+	},
+	{
+		name: "§5 Rust root-level unit", section: "5",
+		input: "lib.rs#run",
+		want:  Glyph{Lang: Rust, Unit: "lib.rs", Name: "run"},
 	},
 
 	// §1 — the C# example rows.
@@ -470,6 +538,36 @@ var docsReject = []rejectCase{
 		name: "§3 a TypeScript member component that is not an identifier", section: "3",
 		lang: TypeScript, input: "src/a.ts#Cart.2d",
 		reason: ReasonMemberNotIdentifier, detail: "2d",
+	},
+	{
+		name: "§2 a Rust unit without an extension", section: "2",
+		lang: Rust, input: "src/ring#Ring",
+		reason: ReasonUnitExtension, detail: "ring",
+	},
+	{
+		name: "§2 a Rust unit with an upper-case extension", section: "2",
+		lang: Rust, input: "src/ring.RS#Ring",
+		reason: ReasonUnitExtension, detail: "ring.RS",
+	},
+	{
+		name: "§3 a Rust raw identifier", section: "3",
+		lang: Rust, input: "src/a.rs#Lexer.r#type",
+		reason: ReasonRawIdentifier, detail: "type",
+	},
+	{
+		name: "§3 a Rust qualifier outside the canonical spelling", section: "3",
+		lang: Rust, input: "src/a.rs#Error.From<&'a str>.from",
+		reason: ReasonNonCanonicalType, detail: "From<&str>",
+	},
+	{
+		name: "§3 a Rust self type with generic arguments", section: "3",
+		lang: Rust, input: "src/a.rs#Ring<T>.push",
+		reason: ReasonMemberTypeParams, detail: "Ring",
+	},
+	{
+		name: "§3 a Rust member with a parameter list", section: "3",
+		lang: Rust, input: "src/a.rs#run()",
+		reason: ReasonMemberParens, detail: `'('`,
 	},
 }
 

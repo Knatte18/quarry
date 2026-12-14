@@ -1,6 +1,8 @@
 // rust_fixture_test.go covers the Rust strategy, walk, resolve and expand over the fixture tree testdata/rust/tree.
-// It checks the tree's glyphs, kinds, spans, docs, heads, header and flags, and the directory vote beside Go files.
+// It checks the tree's glyphs, kinds, spans, docs, heads, headers and flags, which files are lossy,
+// and the directory vote beside Go files.
 // The fixture round trip resolves every Rust symbol the walk lists back to its own span and kind.
+// The round trip over a real Rust checkout, named by QUARRY_RUST_REPO, runs here too.
 // Paths a committed tree cannot carry, a symlinked directory, a path with a space and an upper-case extension,
 // are built under .scratch/, and so is the merge with the C# alphabet.
 
@@ -142,6 +144,66 @@ func TestRustFixture_TOC(t *testing.T) {
 		}
 	})
 
+	t.Run("HeaderSkipsLicenceCommentAndInnerAttribute", func(t *testing.T) {
+		t.Parallel()
+		licensed := entryByName(t, pythonFixtureDir(t, root, "src").Files, "licensed.rs")
+		if licensed.Header != "Licensed module of the fixture crate." || licensed.Language != "rust" || licensed.Test || licensed.Generated || licensed.Lossy {
+			t.Errorf("licensed.rs header/language/test/generated/lossy = %q/%q/%v/%v/%v; want the first paragraph of its //! lines, rust and false three times",
+				licensed.Header, licensed.Language, licensed.Test, licensed.Generated, licensed.Lossy)
+		}
+	})
+
+	t.Run("OnlyParseErrorsOutsideFunctionBodiesAreLossy", func(t *testing.T) {
+		t.Parallel()
+		var visit func(d DirAnswer)
+		seen := 0
+		visit = func(d DirAnswer) {
+			for _, entry := range d.Files {
+				file := joinRel(d.Dir, entry.Name)
+				if lang, _ := LanguageForExtension(filepath.Ext(file)); lang != "rust" {
+					continue
+				}
+				seen++
+				if want := filepath.Dir(file) == "broken"; entry.Lossy != want || entry.Error != "" {
+					t.Errorf("%s lossy/error = %v/%q; want %v and no error", file, entry.Lossy, entry.Error, want)
+				}
+			}
+			for _, child := range d.Dirs {
+				visit(child)
+			}
+		}
+		visit(root)
+		if seen == 0 {
+			t.Fatal("the walk listed no Rust file")
+		}
+
+		// The body of listed and of loose each holds an array element the grammar cannot parse.
+		bodies := entryByName(t, pythonFixtureDir(t, root, "src").Files, "bodies.rs")
+		const u = "src/bodies.rs#"
+		assertSymbolRows(t, bodies, []symbolRow{
+			{u + "Names", KindType, 3, 3, 3},
+			{u + "Names.listed", KindMethod, 6, 6, 9},
+			{u + "loose", KindFunction, 12, 12, 15},
+			{u + "AFTER", KindConst, 17, 17, 17},
+		})
+	})
+
+	t.Run("DecoysKeepTheirOwnLanguages", func(t *testing.T) {
+		t.Parallel()
+		decoys := pythonFixtureDir(t, root, "decoys").Files
+		want := map[string][]string{
+			"real.rs":  {"decoys/real.rs#real"},
+			"Decoy.cs": {"Fixture.Decoys#Decoy"},
+			"decoy.py": {"decoy#decoy"},
+			"decoy.go": {"decoys#Decoy"},
+		}
+		for base, wantIDs := range want {
+			if ids := entrySymbolIDs(entryByName(t, decoys, base)); !reflect.DeepEqual(ids, wantIDs) {
+				t.Errorf("decoys/%s ids = %v; want %v", base, ids, wantIDs)
+			}
+		}
+	})
+
 	t.Run("GoDirectoryKeepsItsPackage", func(t *testing.T) {
 		t.Parallel()
 		gopkg := pythonFixtureDir(t, root, "gopkg")
@@ -241,6 +303,80 @@ func TestRoundTrip_RustFixture(t *testing.T) {
 			t.Errorf("Resolve(%q) = %s with %d matches, %d of them at %+v as %s; want exactly one", sym.id, res.Status, len(matches), own, sym.tuple, sym.kind)
 		}
 	}
+}
+
+// rustCheckout returns the root of the Rust checkout named by QUARRY_RUST_REPO.
+// It never reads a tracked machine-specific path.
+// It skips, with the reason, when the variable is unset or names no directory.
+func rustCheckout(t testing.TB) string {
+	t.Helper()
+
+	repo := os.Getenv("QUARRY_RUST_REPO")
+	if repo == "" {
+		t.Skip("QUARRY_RUST_REPO is unset; this machine has no Rust checkout")
+	}
+	info, err := os.Stat(repo)
+	if err != nil || !info.IsDir() {
+		t.Skipf("QUARRY_RUST_REPO %q is not an existing directory; this machine has no Rust checkout", repo)
+	}
+	return repo
+}
+
+// TestRoundTrip_RustCheckout runs the round trip over a real Rust checkout named by QUARRY_RUST_REPO.
+// For every Rust glyph the walk lists, the unit lookup's spans equal the walk's, whatever the resolve status,
+// and the id round-trips through glyph.Parse and String.
+// It fails when the walk lists no Rust symbol, and logs how many Rust glyphs it checked.
+// The span comparison reads both sides from one extraction, so a file the grammar cannot parse passes it;
+// the test therefore also fails on every lossy Rust file whose path the unit alphabet spells, naming its path.
+// A lossy file whose path the alphabet cannot spell is lossy by design, so it is logged and never fails the run.
+func TestRoundTrip_RustCheckout(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("skipping the Rust checkout round trip in -short mode")
+	}
+	r := openRepo(t, rustCheckout(t))
+
+	walked := assertSymbolRoundTrip(t, r)
+	checked := 0
+	for _, sym := range walked {
+		if sym.lang != glyph.Rust {
+			continue
+		}
+		checked++
+		parsed, err := glyph.Parse(glyph.Rust, sym.id)
+		if err != nil {
+			t.Errorf("glyph.Parse(rust, %q) returned error: %v", sym.id, err)
+		} else if printed := parsed.String(); printed != sym.id {
+			t.Errorf("glyph.Parse(rust, %q).String() = %q; want the id back", sym.id, printed)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the walk listed no Rust symbol; the round trip checked no Rust glyph")
+	}
+	t.Logf("checked %d Rust glyphs", checked)
+
+	root, err := r.TOC(".", TOCOptions{Depth: DepthAll, Symbols: boolPtr(false)})
+	if err != nil {
+		t.Fatalf(`TOC(".", {Depth: DepthAll, Symbols: false}) failed: %v`, err)
+	}
+	var visit func(d DirAnswer)
+	visit = func(d DirAnswer) {
+		for _, entry := range d.Files {
+			file := joinRel(d.Dir, entry.Name)
+			if lang, _ := LanguageForExtension(filepath.Ext(file)); lang != string(glyph.Rust) || !entry.Lossy {
+				continue
+			}
+			if _, spellable := RustUnit(file); spellable {
+				t.Errorf("%s is lossy; a Rust file whose path the unit alphabet spells must parse whole", file)
+			} else {
+				t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
+			}
+		}
+		for _, child := range d.Dirs {
+			visit(child)
+		}
+	}
+	visit(root)
 }
 
 func TestResolve_Rust(t *testing.T) {

@@ -5,7 +5,7 @@ It names every symbol with one identifier, the glyph, spelled `unit#member`,
 such as `glyph#Parse` or `quarry#Repo.DeltaGit`.
 A glyph carries no file and no line: those are what quarry returns for it.
 
-Extraction is tree-sitter only, and covers four languages:
+Extraction is tree-sitter only, and covers five languages:
 
 | language | extensions |
 |---|---|
@@ -13,6 +13,7 @@ Extraction is tree-sitter only, and covers four languages:
 | C# | `.cs` |
 | Python | `.py` |
 | TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` |
+| Rust | `.rs` |
 
 Every answer reads the source as it is at that moment: there is no daemon, index or cache.
 Quarry reads code; it never edits it.
@@ -48,8 +49,8 @@ because the binary's name collides with the `quarry/` package directory there.
 
 `go test ./...` runs the module's tests.
 Tests over real checkouts of other repositories run only when their environment variable names a checkout:
-`QUARRY_CSHARP_REPO`, `QUARRY_PYTHON_REPO`, `QUARRY_TYPESCRIPT_REPO` and `LADDER_LOOMYARD_REPO`.
-[`docs/roadmap.md`](docs/roadmap.md) gives the Python and TypeScript commands.
+`QUARRY_CSHARP_REPO`, `QUARRY_PYTHON_REPO`, `QUARRY_TYPESCRIPT_REPO`, `QUARRY_RUST_REPO` and `LADDER_LOOMYARD_REPO`.
+[`docs/roadmap.md`](docs/roadmap.md) gives the Python, TypeScript and Rust commands.
 
 ## Command line
 
@@ -60,7 +61,7 @@ quarry resolve <glyph> [--text] [--root <path>]
 quarry expand <glyph> [--text] [--root <path>]
 quarry delta <target> --from <rev> [--to <rev>] [--text] [--root <path>]
 quarry enclose (<location>... | --stdin) [--rev <rev>] [--root <path>]
-quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript] [--owner <chain>] [--text]
+quarry name <declaration> --unit <unit> [--lang go|csharp|python|typescript|rust] [--owner <chain>] [--text]
 ```
 
 | verb | answers |

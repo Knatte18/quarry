@@ -7,9 +7,8 @@ existing strategy's source.
 
 ## Status by language
 
-Go, Python, C# and TypeScript are **implemented** and ship a concrete `Strategy`.
-Rust is **designed but not implemented**.
-An unimplemented language still resolves to a real language name through the extension map, then to
+Go, Python, C#, TypeScript and Rust are **implemented** and ship a concrete `Strategy`.
+A language without a strategy still resolves to a real language name through the extension map, then to
 `ErrLanguageUnsupported` — never to a silent empty result.
 
 The implemented shapes below are recorded as **confirmed facts**: they were established by
@@ -17,8 +16,7 @@ dumping real parse trees from the pinned grammars (`tree-sitter-go` v0.25.0, `tr
 v0.25.0, `tree-sitter-c-sharp` v0.23.5), not inferred from documentation.
 TypeScript's were read from `tree-sitter-typescript` v0.23.2's own `grammar.json` and `node-types.json`
 and are pinned by the strategy's fixture tests.
-The unimplemented shape is recorded as **design intent**: the shape a future implementer is
-expected to confirm the same way before writing the strategy, not facts already dumped from a tree.
+Rust's are those of `tree-sitter-rust` v0.24.2, pinned by the strategy's fixture tests.
 
 ## Go — implemented
 
@@ -201,47 +199,45 @@ expected to confirm the same way before writing the strategy, not facts already 
 - **`generated` rule:** known; a leading comment before the file's first statement, delimiters stripped, matches `@generated`,
   or `Code generated` with `DO NOT EDIT`.
 
-## Rust — designed, not implemented
+## Rust — implemented
 
-- **Declaration node kinds that produce a symbol:** not yet confirmed against a real parse tree.
-  The design expects `function_item` and `impl_item` (whose block holds the `fn` items that become
-  methods, analogous to C#'s type-then-member descent) to be the working set, plus `struct_item`,
-  `enum_item`, and `trait_item` for `KindType`.
-- **Docstring association — the genuine trap:** Rust has two distinct doc-comment forms, and confusing
-  them is the specific mistake this section exists to prevent.
-  `///` is an **outer** doc comment: like Go's and C#'s, it documents the item that *follows* it, and
-  is expected to behave as a `comment` prev-sibling the same way.
-  `//!` is an **inner** doc comment: it documents the *enclosing* item, not the item that follows it —
-  the form Rust file headers and module-level documentation are written with.
-  A prev-sibling walk that treats `//!` the same as `///` would misattribute a file's own header
-  comment to the first declaration inside it, or vice versa.
-  A future implementer must branch on the comment text's own prefix (`///` vs `//!`) before deciding
-  which node the comment documents, not just on adjacency.
-- **File header:** expected to be built from leading `//!` lines specifically, not from `///` lines —
-  the inverse of every other implemented language's header rule, which reads whichever comment sits
-  immediately before the first declaration.
-  A leading run of `///` comments immediately followed by a declaration is that declaration's
-  docstring, not the file's header, even though it sits at the top of the file.
-- **Signature's body-bearing child:** expected to be a `block` field on `function_item`, analogous to
-  Go's `"body"` — not yet confirmed.
-- **`sigend` derivation:** design intent is `bodyOnSignatureLine = true` by analogy with Go (Rust's `{`
-  sits on the signature's own last line), not yet checked against a real tree.
-- **Package or namespace name:** not designed.
-  Rust's module system (`mod`, the crate root) does not map onto a single per-file "package" the way Go
-  or C# does; a future implementer should decide whether this returns `""` unconditionally or attempts
-  to read a `mod` declaration before implementing `Package`.
-- **`test` and `generated` rules:** neither `TestFileByName` nor `GeneratedByBanner` has a `"rust"`
-  case.
-  Rust test-ness is normally an inline `#[test]` attribute on a function inside the same file rather
-  than a naming convention, so `TestFileByName` may never gain a meaningful Rust case the way Go's does
-  — `known == false` may be the permanent, correct answer rather than a placeholder.
-  Rust has no standard generated-file banner convention either; `GeneratedByBanner` is expected to stay
-  `known == false` for `"rust"`.
+- **Declaration node kinds that produce a symbol:** `struct_item`, `enum_item`, `union_item`, `type_item`, `trait_item` and `mod_item` with a body are types.
+  `function_item` and `function_signature_item` are functions, `const_item` is a const, `static_item` a var and `macro_definition` a macro.
+  The walk takes the direct items of the file, of an inline module body and of a `foreign_mod_item` (`extern` block) body.
+  A trait body and an `impl_item` body contribute `function_item`, `function_signature_item`, `const_item`, `type_item` and `associated_type` members,
+  functions there being methods.
+  The walk never descends into a function body or any other block, so a nested item is never listed.
+- **Owners:** an inline module or a trait owns the items of its body.
+  An impl's items are owned by its self type, the last segment of the type's path with its generic arguments dropped,
+  and for a trait impl by the trait's last path segment too, as a qualifier with its generic arguments canonically spelled.
+  An impl whose self type is not a type path mints none of its items.
+- **Doc-comment forms:** `///` and `/** */` are **outer** doc comments, which document the item that follows.
+  `//!` and `/*! */` are **inner** doc comments, which document the enclosing file or module and are never an item's doc.
+  The grammar tells them apart by the comment node's `outer` and `inner` fields.
+- **Docstring association and span:** a span opens at the first outer attribute (`attribute_item`) or outer doc comment of the run directly above the item,
+  each node on the line after the one before.
+  The doc comments of that run are the doc, delimiters stripped.
+  A node that trails an earlier item on that item's line is no part of the run, unless the item it belongs to starts on that line too.
+- **File header:** the first inner doc comment in the file's leading run, delimiters stripped:
+  one `/*! */` comment, or a run of `//!` comments on consecutive lines.
+  Plain `//` and `/* */` comments, a shebang and inner attributes `#![...]` before it are skipped,
+  and a file whose first item comes before any inner doc comment has no header.
+  A leading run of `///` comments is the first item's doc, never the file's header.
+- **Signature's body-bearing child:** the `"body"` field of a `function_item`, `struct_item`, `enum_item`, `union_item` or `trait_item`;
+  a tuple struct's `ordered_field_declaration_list` is no body, so its whole item is the head.
+  A const or static's head ends after its `"type"` field, an inline module's and a macro's after the name, and any other item's at its own end.
+  The head holds no doc comment.
+- **`sigend` derivation:** the line the head ends on, which is the line of the body's opening `{` for a body-bearing item,
+  and the item's own last line for any other.
+- **Package or namespace name:** always `""`, and the package doc answers nothing.
+  A Rust file declares no package, and its unit is its path.
+- **`test` rule:** known, and always false.
+  A `.rs` file is never a test by name, since Rust marks tests by `#[cfg(test)]` and `tests/` directories.
+- **`generated` rule:** known; each comment of the file's leading run, which is every comment, shebang and inner attribute before the first item,
+  is checked in turn, delimiters stripped, and matches `@generated`, or `Code generated` with `DO NOT EDIT`.
 
 ## Adding a further language
 
 Confirm every shape above against a real dumped parse tree before writing the strategy — do not infer
 node kinds or field names from a grammar's documentation or from another language's shape.
-The unimplemented section above is design intent, not confirmed fact, and the first thing its
-eventual implementer must do is replace "expected" and "not yet confirmed" with the same kind of
-concrete node-kind and field-name statements the implemented sections make.
+Record the result as the same kind of concrete node-kind and field-name statements the implemented sections make.

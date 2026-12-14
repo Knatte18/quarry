@@ -363,7 +363,7 @@ func rootUsageMessage(err error, flagRoot, cwd string) (string, bool) {
 //  1. Call quarry.Name with a one-element slice holding one quarry.Declaration.
 //     Its Unit, Owner and Decl are req.unit, req.owner and req.target.
 //     Its Lang is glyph.Go, glyph.CSharp under --lang csharp, glyph.Python under --lang python,
-//     or glyph.TypeScript under --lang typescript.
+//     glyph.TypeScript under --lang typescript, or glyph.Rust under --lang rust.
 //     Take the single result unconditionally — Name's own verifyNameCoverage
 //     panics on an arity violation before any slice is returned, exactly as runResolve's own step 3
 //     records for verifyResolveCoverage.
@@ -746,6 +746,8 @@ func runName(req request, stdout, stderr io.Writer) int {
 		lang = glyph.Python
 	case "typescript":
 		lang = glyph.TypeScript
+	case "rust":
+		lang = glyph.Rust
 	}
 	results := quarry.Name([]quarry.Declaration{{Lang: lang, Unit: req.unit, Owner: req.owner, Decl: req.target}})
 	result := results[0]

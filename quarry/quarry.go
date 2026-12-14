@@ -55,6 +55,8 @@ const (
 	KindIndexer = engine.KindIndexer
 	// KindOperator marks a C# operator or conversion operator.
 	KindOperator = engine.KindOperator
+	// KindMacro marks a Rust macro_rules! macro.
+	KindMacro = engine.KindMacro
 )
 
 // DepthAll requests a TOC query recurse to the bottom of the tree, aliased from the engine so a
@@ -245,7 +247,7 @@ const (
 	NameReasonInternal = engine.NameReasonInternal
 	// NameReasonOwnerNotAllowed marks a Go declaration that carries an owner.
 	NameReasonOwnerNotAllowed = engine.NameReasonOwnerNotAllowed
-	// NameReasonInvalidContainer marks a C#, Python or TypeScript declaration whose unit or owner is not a valid container.
+	// NameReasonInvalidContainer marks a C#, Python, TypeScript or Rust declaration whose unit or owner is not a valid container.
 	// It also marks a head that mints an id outside the requested one.
 	NameReasonInvalidContainer = engine.NameReasonInvalidContainer
 )

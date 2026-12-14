@@ -116,6 +116,10 @@ func (r *Repo) locationFor(target string) engine.Location {
 // Its not_found answer carries the file's path self glyph in unit when that path can be spelled,
 // and omits unit when it cannot.
 //
+// A .rs file is answered with its Rust glyphs, whose unit is its path, as a TypeScript file is.
+// A line of an item's attributes or doc comments answers the item,
+// and a line of an impl header, outside every glyphed item, answers not_found.
+//
 // Enclose mints the glyphs a table-of-contents query mints for the file,
 // and Resolve does not find three of those cases, so a found answer there will not Resolve:
 // an explicitly named gitignored file, a file with no package clause,
@@ -130,7 +134,7 @@ func (r *Repo) Enclose(targets []string) ([]EncloseResult, error) {
 // A .cs file at the revision is answered with its own C# glyphs, and its path is never rejected unaddressable.
 // At a revision a .py file's unit counts the __init__.py files the revision lists, with no ignore set,
 // so a committed one counts even when it is gitignored or a symlink.
-// A TypeScript file at the revision is answered with its TypeScript glyphs, whose unit is its path, read from no listing.
+// A TypeScript or Rust file at the revision is answered with its glyphs, whose unit is its path, read from no listing.
 //
 // A revision that does not exist, a root that is not a git repository or not its top level,
 // and a failure reading a file from git fail the whole call, with the git layer's error returned

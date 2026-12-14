@@ -2,7 +2,8 @@
 // The strategy extracts the items of a file, of its inline modules and of its extern blocks,
 // and the items of its trait bodies and impl blocks.
 // An impl block's items are owned by the impl's self type and, for a trait impl, by the trait as a qualifier.
-// It registers itself under the canonical language name "rust" from this file's own init.
+// It names the function bodies a parse error may lie in and leave a file's symbols complete,
+// and registers itself under the canonical language name "rust" from this file's own init.
 
 package engine
 
@@ -372,6 +373,12 @@ func rustLeadingRun(item *ts.Node) (first, signatureStart *ts.Node, docs []*ts.N
 		docs = append(docs, n)
 	}
 	return first, signatureStart, docs
+}
+
+// rustFunctionBodies names the bodies no Rust item is read from: the block of a function or method.
+var rustFunctionBodies = functionBodies{
+	functions:  map[string]bool{"function_item": true},
+	delimiters: map[string][2]string{"block": {"{", "}"}},
 }
 
 // rustTrails reports whether an item ends on the line n starts on, ahead of n.

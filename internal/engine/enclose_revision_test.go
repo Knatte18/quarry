@@ -215,6 +215,65 @@ func TestEnclose_TypeScriptInWorkingTreeAndRevision(t *testing.T) {
 	}
 }
 
+// encloseRustModule is a Rust module with a documented, attributed method in an impl block;
+// the comments mark the lines the tests locate.
+var encloseRustModule = strings.Join([]string{
+	"pub struct Token;",                  // 1
+	"",                                   // 2
+	"impl Token {",                       // 3
+	"    /// Width in columns.",          // 4
+	"    #[inline]",                      // 5
+	"    pub fn width(&self) -> usize {", // 6
+	"        1",                          // 7
+	"    }",                              // 8
+	"}",                                  // 9
+	"",
+}, "\n")
+
+// TestEnclose_RustInWorkingTreeAndRevision answers Rust lines on the working tree and at a revision.
+// A Rust unit is its path, so both columns answer the same glyphs.
+func TestEnclose_RustInWorkingTreeAndRevision(t *testing.T) {
+	r := openScratchRepo(t, "enclose-rust", map[string]string{"src/token.rs": encloseRustModule})
+	rev := fakeRevision{files: map[string]string{"src/token.rs": encloseRustModule}}
+	tests := []struct {
+		name       string
+		start, end int
+		want       []string
+		wantUnit   string
+	}{
+		{"MethodBodyLine", 7, 7, []string{"src/token.rs#Token.width"}, ""},
+		{"DocLine", 4, 4, []string{"src/token.rs#Token.width"}, ""},
+		{"AttributeLine", 5, 5, []string{"src/token.rs#Token.width"}, ""},
+		{"ImplHeaderLine", 3, 3, nil, "src/token.rs#"},
+		{"ImplClosingLine", 9, 9, nil, "src/token.rs#"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := loc("src/token.rs", tt.start, tt.end)
+			atRev, err := r.EncloseFrom(rev, []Location{l})
+			if err != nil {
+				t.Fatalf("EncloseFrom: %v", err)
+			}
+			columns := []struct {
+				source string
+				got    EncloseResult
+			}{
+				{"working tree", encloseOne(t, r, l)},
+				{"revision", atRev[0]},
+			}
+			for _, column := range columns {
+				if tt.wantUnit != "" {
+					if column.got.Status != StatusNotFound || column.got.Unit != tt.wantUnit || len(column.got.Symbols) != 0 {
+						t.Errorf("%s: result = %+v; want not_found with unit %q", column.source, column.got, tt.wantUnit)
+					}
+					continue
+				}
+				assertFound(t, column.got, tt.want...)
+			}
+		})
+	}
+}
+
 func TestEncloseFrom_Rejections(t *testing.T) {
 	r := openScratchRepo(t, "enclose-rev-rejections", revisionWorkingTree())
 	rev := fakeRevision{files: map[string]string{
