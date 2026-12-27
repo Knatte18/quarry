@@ -88,6 +88,3 @@ Tag on main only when every test the script runs passes and none is skipped; whe
 ## Small and independent, any time
 
 - Wiki grooming: the completed rewrite tasks' `[done]` entries.
-- A same-config rerun of ladder a (task 01) on the OSL-1033 host, if and when it becomes
-  available again — operator-coordinated; the one remaining way to isolate the host variable
-  behind T7's task-01 discrepancy.

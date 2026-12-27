@@ -70,7 +70,6 @@ self-hosting plan discussed and settled in principle:
 2. Deploy Loomyard (tagged release, own install area) and run the first real build.
 3. #227/#228 when their time comes — ideally after M4b, per §2.
 4. M4b: parked; write the task from the roadmap sketch when wanted.
-5. Small: OSL-1033 ladder-a rerun if that host returns.
 
 ## 5. Standing rules (load-bearing)
 

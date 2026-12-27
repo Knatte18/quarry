@@ -781,28 +781,26 @@ configs:
 	}
 }
 
-// TestLoadLadder_RealTocFile loads the tracked, migrated ladder-toc.yaml and asserts the shape the
-// breadth matrix depends on: all eight cell ids, the single-entry tool list, the four controls, the
-// two new task entries' schema and shared pin, and the MCP prefix with and without a declared server
-// block.
 func TestLoadLadder_RealTocFile(t *testing.T) {
 	l, err := LoadLadder("../../ladder-toc.yaml")
 	if err != nil {
 		t.Fatalf("LoadLadder(ladder-toc.yaml) = %v; want no error", err)
 	}
 
-	wantIDs := map[string]bool{
-		"a0-none": true, "a2-toc-dir": true,
-		"b0-none": true, "b8-toc-dir": true,
-		"c0-none": true, "c1-toc-dir": true,
-		"d0-none": true, "d1-toc-dir": true,
+	if l.Server != nil {
+		t.Errorf("Server = %+v; want nil, since the repository holds no server to build", l.Server)
 	}
+
+	wantIDs := map[string]bool{"a0-none": true, "b0-none": true, "c0-none": true, "d0-none": true}
 	if len(l.Configs) != len(wantIDs) {
-		t.Fatalf("len(Configs) = %d; want %d", len(l.Configs), len(wantIDs))
+		t.Errorf("len(Configs) = %d; want %d", len(l.Configs), len(wantIDs))
 	}
 	for _, c := range l.Configs {
 		if !wantIDs[c.ID] {
 			t.Errorf("unexpected config id %q", c.ID)
+		}
+		if c.GrantsTools() {
+			t.Errorf("config %q Allowed = %v; want empty", c.ID, c.Allowed)
 		}
 	}
 
@@ -839,11 +837,6 @@ func TestLoadLadder_RealTocFile(t *testing.T) {
 	}
 
 	if got := l.MCPPrefix(); got != "mcp__quarry__" {
-		t.Errorf("MCPPrefix() = %q; want %q", got, "mcp__quarry__")
-	}
-
-	noServer := Ladder{}
-	if got := noServer.MCPPrefix(); got != "mcp__quarry__" {
 		t.Errorf("MCPPrefix() with no server block = %q; want %q", got, "mcp__quarry__")
 	}
 }

@@ -17,10 +17,8 @@ import (
 	"strings"
 )
 
-// targetDirPlaceholder is the only placeholder MCPConfigDocument substitutes into a granted cell's
-// server argument list. This is a new contract this plan defines: no ladder file in the tree uses it
-// today, so the substitution has no consumer until the MCP-server task writes one. The migrated
-// ladder file's header comment documents the same spelling.
+// targetDirPlaceholder is the only placeholder a ladder file's server argument list supports.
+// It stands for the path of the pinned worktree the cell runs in.
 const targetDirPlaceholder = "{target_dir}"
 
 // mcpServerDoc is the shape of one server entry in an MCP configuration document.

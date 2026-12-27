@@ -1,7 +1,6 @@
-// prematrix_test.go is the offline gate that runs before any real `claude -p` call is spent. It is
-// keyed on the real committed ladder-toc.yaml, the real committed task files and the real committed
-// fasits, so an authoring mistake in any of those is caught for free rather than after thirty real
-// runs against the breadth matrix.
+// prematrix_test.go is the offline gate that runs before any real `claude -p` call is spent.
+// It reads the committed ladder files, task files and fasits,
+// so an authoring mistake in any of those is caught for free rather than after a matrix of real runs.
 
 package ladder
 
@@ -30,22 +29,12 @@ const prematrixPlaceholderDest = "/placeholder/target-worktree"
 // it at.
 const prematrixRepoRootFromPackageDir = "../../../../../"
 
-// TestPreMatrix_ControlPromptsAreBlind loads the real, tracked ladder-toc.yaml and asserts, for every
-// control cell it declares, that the fully rendered prompt run.go's runCellRepetition would send
-// passes CheckRenderedControlPrompt. This is the only pre-matrix check that catches a new prompt
-// carrying the bare token "toc" or "quarry" before it voids a control cell for the whole matrix: a
-// void control repetition is written by writeVoidRepetition, is flagged blinding_failed, produces no
-// invalid_reason.txt at all, and does not abort the run, so every invocation re-attempts and
-// re-fails it deterministically while the paired rung cell spends five real calls against a control
-// that can never complete.
 func TestPreMatrix_ControlPromptsAreBlind(t *testing.T) {
 	l, err := LoadLadder("../../ladder-toc.yaml")
 	if err != nil {
 		t.Fatalf("LoadLadder(ladder-toc.yaml) = %v; want no error", err)
 	}
 
-	// Every control the amended file declares, not only the three cells this breadth matrix runs, so
-	// the gate covers the whole file and a0-none does not sit unguarded.
 	controlIDs := []string{"a0-none", "b0-none", "c0-none", "d0-none"}
 
 	for _, id := range controlIDs {
