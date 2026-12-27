@@ -1,6 +1,6 @@
 #!/bin/sh
-# roundtrip-checkouts.sh runs the round-trip tests over real checkouts of other repositories,
-# each at its pinned commit, and exits with go test's status.
+# roundtrip-checkouts.sh runs the internal/engine tests that need a real checkout of another repository,
+# each checkout at its pinned commit, and exits with go test's status.
 #
 # It keeps one clone per repository under ${QUARRY_CHECKOUT_CACHE:-$HOME/.cache/quarry/checkouts},
 # clones it when absent, fetches only when the pinned commit is missing, and checks the commit out detached.
@@ -11,6 +11,7 @@
 # The Python, TypeScript and Rust pins live here, and nowhere else.
 # The Loomyard pin is read from loomyardPin in internal/engine/loomyard_test.go,
 # since the test itself fails on a checkout at any other commit.
+# A test over the Loomyard checkout is selected by "_Loomyard" in its name; one named otherwise is listed in the filter.
 # TestRoundTrip_CSharpCheckout is left out: the repository pins no C# repository or commit.
 
 set -eu
@@ -68,5 +69,5 @@ exec env \
 	QUARRY_TYPESCRIPT_REPO="$cache/excalidraw" \
 	QUARRY_RUST_REPO="$cache/ripgrep" \
 	go test -json -count=1 ./internal/engine \
-	-run '^(TestRoundTrip_Loomyard|TestRoundTrip_LoomyardNaming|TestRoundTrip_PythonCheckout|TestRoundTrip_TypeScriptCheckout|TestRoundTrip_RustCheckout)$' \
+	-run '_Loomyard|^TestResolve_TwentyGlyphsUnder150ms$|^TestRoundTrip_(Python|TypeScript|Rust)Checkout$' \
 	"$@"

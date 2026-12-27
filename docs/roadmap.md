@@ -73,17 +73,17 @@ to the environment-gated run over a real checkout, `QUARRY_CSHARP_REPO`, reachin
 is the operator's step before the version tag.
 
 Python, TypeScript and Rust are implemented for every verb.
-The step before each version tag is the round trip over real checkouts, run by `scripts/roundtrip-checkouts.sh`.
-It runs `TestRoundTrip_Loomyard`, `TestRoundTrip_LoomyardNaming`, `TestRoundTrip_PythonCheckout`,
-`TestRoundTrip_TypeScriptCheckout` and `TestRoundTrip_RustCheckout`,
+The step before each version tag is the tests over real checkouts, run by `scripts/roundtrip-checkouts.sh`.
+It runs `TestRoundTrip_PythonCheckout`, `TestRoundTrip_TypeScriptCheckout` and `TestRoundTrip_RustCheckout`
 over psf/requests, excalidraw/excalidraw and BurntSushi/ripgrep at the commits the script pins,
-and over Loomyard at `loomyardPin` in `internal/engine/loomyard_test.go`.
+and every `internal/engine` test that needs a Loomyard checkout, the timing test included,
+over Loomyard at `loomyardPin` in `internal/engine/loomyard_test.go`.
 It keeps its clones under `${QUARRY_CHECKOUT_CACHE:-$HOME/.cache/quarry/checkouts}`,
 passes its arguments on to `go test -json`, and exits with its status.
 The logged TypeScript and Rust glyph counts are the evidence the run reached the walk.
 The TypeScript and Rust tests fail on a lossy file whose path the unit alphabet spells, naming its path,
 and only log one they cannot spell.
-Tag on main only when every listed test passes and none is skipped; when it fails, no tag is cut.
+Tag on main only when every test the script runs passes and none is skipped; when it fails, no tag is cut.
 
 ## Small and independent, any time
 

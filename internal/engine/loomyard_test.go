@@ -1,14 +1,19 @@
 // loomyard_test.go is the environment gate the Loomyard-dependent goldens and round trip run
 // through: loomyardRepo resolves the checkout, skips when this machine has none, and fails when
 // this machine has the wrong one. It also declares the "-update" flag those goldens use, so exactly
-// one file in this package owns it.
+// one file in this package owns it. It also checks that the checkout script runs every test behind the gate.
 
 package engine
 
 import (
 	"flag"
+	"go/ast"
+	"go/parser"
+	gotoken "go/token"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -71,4 +76,64 @@ func loomyardRepo(t testing.TB) string {
 	}
 
 	return repo
+}
+
+func TestCheckoutScriptRunsEveryLoomyardTest(t *testing.T) {
+	t.Parallel()
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "roundtrip-checkouts.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`(?m)^\s*-run '([^']+)'`).FindSubmatch(script)
+	if match == nil {
+		t.Fatal("scripts/roundtrip-checkouts.sh holds no -run '<filter>' line")
+	}
+	filter := regexp.MustCompile(string(match[1]))
+
+	gated := loomyardGatedTests(t)
+	if len(gated) == 0 {
+		t.Fatal("found no test that calls loomyardRepo")
+	}
+	for _, name := range gated {
+		if !filter.MatchString(name) {
+			t.Errorf("%s needs a Loomyard checkout, but the script's -run filter %q leaves it out", name, filter)
+		}
+	}
+}
+
+// loomyardGatedTests returns the names of this package's test functions that call loomyardRepo directly.
+func loomyardGatedTests(t *testing.T) []string {
+	t.Helper()
+	paths, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, path := range paths {
+		file, err := parser.ParseFile(gotoken.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && strings.HasPrefix(fn.Name.Name, "Test") && callsLoomyardRepo(fn) {
+				names = append(names, fn.Name.Name)
+			}
+		}
+	}
+	return names
+}
+
+// callsLoomyardRepo reports whether fn's body holds a call of loomyardRepo.
+func callsLoomyardRepo(fn *ast.FuncDecl) bool {
+	found := false
+	ast.Inspect(fn, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			if callee, ok := call.Fun.(*ast.Ident); ok && callee.Name == "loomyardRepo" {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }

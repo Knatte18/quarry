@@ -51,7 +51,7 @@ because the binary's name collides with the `quarry/` package directory there.
 Tests over real checkouts of other repositories run only when their environment variable names a checkout:
 `QUARRY_CSHARP_REPO`, `QUARRY_PYTHON_REPO`, `QUARRY_TYPESCRIPT_REPO`, `QUARRY_RUST_REPO` and `LADDER_LOOMYARD_REPO`.
 `scripts/roundtrip-checkouts.sh` clones the pinned Loomyard, Python, TypeScript and Rust checkouts.
-It then runs the round-trip tests in `internal/engine` over them.
+It then runs the tests in `internal/engine` that need them.
 
 ## Command line
 
