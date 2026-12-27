@@ -8,11 +8,10 @@
 # so it marks each clone it makes and refuses to run over a repository without that mark.
 # Arguments are passed on to go test after its own.
 #
-# The Python, TypeScript and Rust pins live here, and nowhere else.
+# The C#, Python, TypeScript and Rust pins live here, and nowhere else.
 # The Loomyard pin is read from loomyardPin in internal/engine/loomyard_test.go,
 # since the test itself fails on a checkout at any other commit.
 # A test over the Loomyard checkout is selected by "_Loomyard" in its name; one named otherwise is listed in the filter.
-# TestRoundTrip_CSharpCheckout is left out: the repository pins no C# repository or commit.
 
 set -eu
 
@@ -22,6 +21,8 @@ cache=${QUARRY_CHECKOUT_CACHE:-$HOME/.cache/quarry/checkouts}
 mkdir -p "$cache"
 cache=$(CDPATH='' cd "$cache" && pwd)
 
+csharp_url=https://github.com/JamesNK/Newtonsoft.Json.git
+csharp_pin=52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa
 python_url=https://github.com/psf/requests.git
 python_pin=f361ead047be5cb873174218582f7d8b9fcd9f49
 typescript_url=https://github.com/excalidraw/excalidraw.git
@@ -58,6 +59,7 @@ checkout_pinned_commit() {
 }
 
 checkout_pinned_commit loomyard "$loomyard_url" "$loomyard_pin"
+checkout_pinned_commit newtonsoft.json "$csharp_url" "$csharp_pin"
 checkout_pinned_commit requests "$python_url" "$python_pin"
 checkout_pinned_commit excalidraw "$typescript_url" "$typescript_pin"
 checkout_pinned_commit ripgrep "$rust_url" "$rust_pin"
@@ -65,9 +67,10 @@ checkout_pinned_commit ripgrep "$rust_url" "$rust_pin"
 cd "$repo_root"
 exec env \
 	LADDER_LOOMYARD_REPO="$cache/loomyard" \
+	QUARRY_CSHARP_REPO="$cache/newtonsoft.json" \
 	QUARRY_PYTHON_REPO="$cache/requests" \
 	QUARRY_TYPESCRIPT_REPO="$cache/excalidraw" \
 	QUARRY_RUST_REPO="$cache/ripgrep" \
 	go test -json -count=1 ./internal/engine \
-	-run '_Loomyard|^TestResolve_TwentyGlyphsUnder150ms$|^TestRoundTrip_(Python|TypeScript|Rust)Checkout$' \
+	-run '_Loomyard|^TestResolve_TwentyGlyphsUnder150ms$|^TestRoundTrip_(CSharp|Python|TypeScript|Rust)Checkout$' \
 	"$@"

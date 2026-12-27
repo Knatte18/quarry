@@ -108,6 +108,31 @@ func harvestWalkSymbols(t *testing.T, r *Repo) []roundTripSymbol {
 	return walked
 }
 
+// lossyFilesOf returns the repository-relative path of every file of the language lang that r's walk marks lossy.
+func lossyFilesOf(t *testing.T, r *Repo, lang glyph.Language) []string {
+	t.Helper()
+
+	root, err := r.TOC(".", TOCOptions{Depth: DepthAll, Symbols: boolPtr(false)})
+	if err != nil {
+		t.Fatalf(`TOC(".", {Depth: DepthAll, Symbols: false}) failed: %v`, err)
+	}
+	var lossy []string
+	var visit func(d DirAnswer)
+	visit = func(d DirAnswer) {
+		for _, entry := range d.Files {
+			fileLang, _ := LanguageForExtension(filepath.Ext(entry.Name))
+			if entry.Lossy && fileLang == string(lang) {
+				lossy = append(lossy, joinRel(d.Dir, entry.Name))
+			}
+		}
+		for _, child := range d.Dirs {
+			visit(child)
+		}
+	}
+	visit(root)
+	return lossy
+}
+
 // tupleSetDiff reports the multiset difference between want and got: missing holds every tuple want
 // has that got lacks, extra holds every tuple got has that want lacks. Set equality rather than a
 // one-to-one positional match is what the round trip needs — several func init() declarations in

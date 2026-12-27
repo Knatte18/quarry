@@ -179,6 +179,13 @@ func TestCSharpFixture_Collisions(t *testing.T) {
 	}
 }
 
+// newtonsoftSplitHeadFile is the Newtonsoft.Json file that is lossy by design:
+// an `#if` block in it gives two alternative method heads one body, and only the first head gets a glyph.
+const newtonsoftSplitHeadFile = "Src/Newtonsoft.Json.Tests/TestFixtureBase.cs"
+
+// newtonsoftSplitHeadFileGlyphs counts the declarations in newtonsoftSplitHeadFile that get a glyph at the pinned commit.
+const newtonsoftSplitHeadFileGlyphs = 47
+
 func TestRoundTrip_CSharpCheckout(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -188,10 +195,12 @@ func TestRoundTrip_CSharpCheckout(t *testing.T) {
 
 	walked := assertSymbolRoundTrip(t, r)
 
+	checked := 0
 	for _, sym := range walked {
 		if sym.lang != glyph.CSharp {
 			continue
 		}
+		checked++
 		parsed, err := glyph.Parse(glyph.CSharp, sym.id)
 		if err != nil {
 			t.Errorf("glyph.Parse(CSharp, %q) failed: %v", sym.id, err)
@@ -199,6 +208,28 @@ func TestRoundTrip_CSharpCheckout(t *testing.T) {
 		}
 		if got := parsed.String(); got != sym.id {
 			t.Errorf("glyph.Parse(CSharp, %q).String() = %q; want %q", sym.id, got, sym.id)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the walk listed no C# symbol; the round trip checked no C# glyph")
+	}
+	t.Logf("checked %d C# glyphs", checked)
+
+	// Both sides of the round trip read one extraction, so a declaration the parse lost passes it.
+	for _, file := range lossyFilesOf(t, r, glyph.CSharp) {
+		if file != newtonsoftSplitHeadFile {
+			t.Errorf("%s is lossy; a C# file must parse whole", file)
+			continue
+		}
+		t.Logf("%s is lossy: two alternative method heads share one body", file)
+		listed := 0
+		for _, sym := range walked {
+			if sym.tuple.File == file {
+				listed++
+			}
+		}
+		if listed != newtonsoftSplitHeadFileGlyphs {
+			t.Errorf("walk lists %d declarations in %s; want %d", listed, file, newtonsoftSplitHeadFileGlyphs)
 		}
 	}
 }

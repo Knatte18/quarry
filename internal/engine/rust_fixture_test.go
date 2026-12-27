@@ -355,28 +355,13 @@ func TestRoundTrip_RustCheckout(t *testing.T) {
 	}
 	t.Logf("checked %d Rust glyphs", checked)
 
-	root, err := r.TOC(".", TOCOptions{Depth: DepthAll, Symbols: boolPtr(false)})
-	if err != nil {
-		t.Fatalf(`TOC(".", {Depth: DepthAll, Symbols: false}) failed: %v`, err)
-	}
-	var visit func(d DirAnswer)
-	visit = func(d DirAnswer) {
-		for _, entry := range d.Files {
-			file := joinRel(d.Dir, entry.Name)
-			if lang, _ := LanguageForExtension(filepath.Ext(file)); lang != string(glyph.Rust) || !entry.Lossy {
-				continue
-			}
-			if _, spellable := RustUnit(file); spellable {
-				t.Errorf("%s is lossy; a Rust file whose path the unit alphabet spells must parse whole", file)
-			} else {
-				t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
-			}
-		}
-		for _, child := range d.Dirs {
-			visit(child)
+	for _, file := range lossyFilesOf(t, r, glyph.Rust) {
+		if _, spellable := RustUnit(file); spellable {
+			t.Errorf("%s is lossy; a Rust file whose path the unit alphabet spells must parse whole", file)
+		} else {
+			t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
 		}
 	}
-	visit(root)
 }
 
 func TestResolve_Rust(t *testing.T) {

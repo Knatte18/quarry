@@ -57,28 +57,13 @@ func TestRoundTrip_TypeScriptCheckout(t *testing.T) {
 	}
 	t.Logf("checked %d TypeScript glyphs", checked)
 
-	root, err := r.TOC(".", TOCOptions{Depth: DepthAll, Symbols: boolPtr(false)})
-	if err != nil {
-		t.Fatalf(`TOC(".", {Depth: DepthAll, Symbols: false}) failed: %v`, err)
-	}
-	var visit func(d DirAnswer)
-	visit = func(d DirAnswer) {
-		for _, entry := range d.Files {
-			file := joinRel(d.Dir, entry.Name)
-			if lang, _ := LanguageForExtension(filepath.Ext(file)); lang != string(glyph.TypeScript) || !entry.Lossy {
-				continue
-			}
-			if _, spellable := TypeScriptUnit(file); spellable {
-				t.Errorf("%s is lossy; a TypeScript file whose path the unit alphabet spells must parse whole", file)
-			} else {
-				t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
-			}
-		}
-		for _, child := range d.Dirs {
-			visit(child)
+	for _, file := range lossyFilesOf(t, r, glyph.TypeScript) {
+		if _, spellable := TypeScriptUnit(file); spellable {
+			t.Errorf("%s is lossy; a TypeScript file whose path the unit alphabet spells must parse whole", file)
+		} else {
+			t.Logf("%s is lossy: the unit alphabet cannot spell its path", file)
 		}
 	}
-	visit(root)
 }
 
 // symbolRow is one symbol's id, kind and span as a table of contents lists it.
