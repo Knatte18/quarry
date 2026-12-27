@@ -44,6 +44,13 @@ var csharpAccept = []acceptCase{
 		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"Renderer"}, Name: "Draw<>", Params: []string{"T"}},
 	},
 	{
+		name: "generic method named like a built-in alias", input: "Ns#Enumerable.Single<>(this IEnumerable<TSource>)", section: "3",
+		want: Glyph{
+			Lang: CSharp, Unit: "Ns", Owner: []string{"Enumerable"},
+			Name: "Single<>", Params: []string{"this IEnumerable<TSource>"},
+		},
+	},
+	{
 		name: "constructor", input: "Ns#Renderer.Renderer(Box)", section: "3",
 		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"Renderer"}, Name: "Renderer", Params: []string{"Box"}},
 	},

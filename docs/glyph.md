@@ -249,7 +249,8 @@ and two authors of one call cannot spell one signature two ways:
 - the `global::` qualifier is removed;
 - a built-in type alias is replaced by its keyword, bare or `System.`-qualified, at any depth
   (`Int32` and `System.Int32` become `int`, `String` becomes `string`, `List<System.Int32>`
-  becomes `List<int>`); only a whole dotted name is replaced, so `MyInt32` and `Foo.Int32` stay;
+  becomes `List<int>`); only a whole dotted name is replaced, so `MyInt32` and `Foo.Int32` stay,
+  and a name with an arity suffix or type arguments is no alias, so `Single<>` and `Single<T>` stay;
 - tuple element names are dropped: `(int a, string b)` is `(int,string)`;
 - everything else is as the source writes it: no qualification is added or removed, and a nullable
   `?` is kept (`List<Pane>`, not `System.Collections.Generic.List<Pane>`).

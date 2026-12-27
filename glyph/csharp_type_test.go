@@ -73,6 +73,7 @@ func TestCanonicalCSharpType(t *testing.T) {
 		{"ArrayKept", "int[,]", "int[,]"},
 		{"AliasSuffixIdentifierKept", "MyInt32", "MyInt32"},
 		{"QualifiedAliasSuffixKept", "Foo.Int32", "Foo.Int32"},
+		{"GenericNamedLikeAliasKept", "List<Single<Int32>>", "List<Single<int>>"},
 		{"NonSystemQualifierKept", "Other.System.Int32", "Other.System.Int32"},
 		{"OtherNamespaceQualifiedKept", "System.Text.Rune", "System.Text.Rune"},
 		{"AliasQualifierKept", "alias::Foo", "alias::Foo"},

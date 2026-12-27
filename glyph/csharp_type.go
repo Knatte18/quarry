@@ -41,6 +41,7 @@ var csharpBuiltinAliases = map[string]string{
 // Whitespace is removed except one space between two adjacent words.
 // Every modifier is kept, and the "global::" qualifier is removed.
 // A built-in alias, bare or "System."-qualified at any nesting depth, is replaced by its keyword.
+// A name followed by "<" is no built-in alias, since no built-in type is generic.
 // Tuple element names are dropped, and everything else is kept as written.
 // The function is total and idempotent: canonicalising a canonical spelling returns it unchanged.
 func CanonicalCSharpType(s string) string {
@@ -76,7 +77,11 @@ func CanonicalCSharpType(s string) string {
 		if prev.word {
 			out.WriteByte(' ')
 		}
-		out.WriteString(builtinKeyword(chain.String()))
+		if generic := end < len(tokens) && tokens[end].text == "<"; generic {
+			out.WriteString(chain.String())
+		} else {
+			out.WriteString(builtinKeyword(chain.String()))
+		}
 		prev = csharpTypeToken{text: chain.String(), word: true}
 	}
 	return out.String()
