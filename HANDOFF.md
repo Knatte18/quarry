@@ -1,5 +1,3 @@
-> Next agent: call the Skill tool with `mill:conversation` before reading the rest of this document.
-
 # HANDOFF — quarry at rest, the action is in Loomyard (2026-09-06, late)
 
 A fresh session acts on this file plus `docs/roadmap.md` (main `5ff42d7`), `docs/glyph.md`,
@@ -11,7 +9,7 @@ the numbers and their caveats are not repeated here).
 
 - `main` tip `5ff42d7`. **Tag `v0.1.0` cut and pushed at `b82e383`** — quarry's first
   semver tag, pinning the glyph contract API: `Parse`, `Self`, `String`, `IsSelf`, and the
-  new `UnitPath` (glyph→disk-path, merged today via the `glyph-unitpath` mill-quick task).
+  new `UnitPath` (glyph→disk-path, merged today via the `glyph-unitpath` task).
 - **The board is empty.** All six tasks done, merged, worktrees torn down, and wiki-groomed
   (six `[done]` entries dropped; history in `archive/<slug>` tags). Worktrees remaining:
   hub + `wts/v1-final` (read-only V1 reference; never remove).
@@ -32,9 +30,8 @@ the numbers and their caveats are not repeated here).
 
 - The `quarry-glyph-plan-alphabet` task (#226 adoption) hit its predicted BLOCKING —
   no semver tag on quarry — and halted cleanly. Resolved today by plan B: `glyph-unitpath`
-  merged first, then the one `v0.1.0` tag covering both. The operator resumed the worker
-  (`/mill-go` re-fires the quarry-dependency batch); last observed phase in its worktree
-  was `approved-quarry-cli`. Because the pin includes `UnitPath`, Q21's go.mod-bump
+  merged first, then the one `v0.1.0` tag covering both. The operator resumed the worker;
+  last observed phase in its worktree was `approved-quarry-cli`. Because the pin includes `UnitPath`, Q21's go.mod-bump
   precondition for the late disk-shaped-check cards is already satisfied.
 - **Issue #227** (enhancement): implementer kick-start pack — pre-resolve a plan card's
   `Uses:` glyphs into the prompt. **Issue #228** (enhancement): reviewer kick-start for the
@@ -59,10 +56,8 @@ self-hosting plan discussed and settled in principle:
 - Sandbox: a **separate disk clone** (working name "Lyx-klonet", e.g.
   `/home/knatte/Code/lyx/`) of the *same* GitHub repo — not a separate fork/repo —
   working only on its own branches (`lyx/*`). Success flows back as PRs to main; failure
-  is deleted or re-cloned. Main stays Millhouse-governed in the existing
+  is deleted or re-cloned. Main stays in the existing
   `/home/knatte/Code/loomyard/` structure, which is in use and must never be touched.
-- **Millhouse is the bootstrap fallback** (the assembler at the bottom of the ladder):
-  when the deployed Loomyard itself breaks, a normal mill task on main fixes it.
 - Advice already given for the first real build target: small but real, with a fasit the
   operator can judge — first runs find pipeline bugs, and those must be cheap to tell
   apart from task failures.
@@ -75,23 +70,17 @@ self-hosting plan discussed and settled in principle:
 2. Deploy Loomyard (tagged release, own install area) and run the first real build.
 3. #227/#228 when their time comes — ideally after M4b, per §2.
 4. M4b: parked; write the task from the roadmap sketch when wanted.
-5. Small: OSL-1033 ladder-a rerun if that host returns; Millhouse #994/#995.
+5. Small: OSL-1033 ladder-a rerun if that host returns.
 
-## 5. Standing rules (unchanged, load-bearing)
+## 5. Standing rules (load-bearing)
 
-Wiki only via `wiki._client`/millpy wrappers (never files, never literal `.wiki` in Bash);
-commits only on the operator's explicit word (standard trailers); never `cd` in compound
-Bash (`git -C`); never `sed`; no Python in quarry; mill-quick tasks run by their own agent
-in the spawned worktree; LYX never converts glyph↔path — exclusively quarry's glyph module
-(`Self`, `UnitPath`, `Parse`); round caps via `roles.*.holistic.rounds`; `.scratch/` never
-committed; HANDOFF.md regenerated only on `/mill:handoff` invocation; Fable pairs with
+Commits only on the operator's explicit word (standard trailers); never `cd` in compound
+Bash (`git -C`); never `sed`; no Python in quarry;
+LYX never converts glyph↔path — exclusively quarry's glyph module
+(`Self`, `UnitPath`, `Parse`); `.scratch/` never committed;
+HANDOFF.md regenerated only when the operator asks; Fable pairs with
 High effort, never Max; operator calibration: Opus 5 Medium ≈ Opus 4.8 High.
 
 ## Suggested skills
 
-- `mill:conversation` and `mill:workflow` — load at startup.
-- `mill:mill-status` — board view (quarry hub; the Loomyard task needs a manual look in
-  its own repo).
-- `mill:orch-review` — if another discussion.md review is wanted (works cross-repo with
-  absolute paths + a fork).
 - `golang:golang-build` — build/test commands after any Go change.
