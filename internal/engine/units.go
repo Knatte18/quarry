@@ -143,23 +143,9 @@ func UnitsForClauseMap(dirRel string, clauses map[string]string) (dirPkg string,
 	return dirPkg, unitOf
 }
 
-// PackageClause returns the package clause a file named base, holding src, declares — the same
-// clause the engine's own per-file extraction records for it, and the same clause a caller reading
-// this file's bytes from a git revision rather than from disk must compute identically.
-//
-// buildRecord reads the clause in its own single parse rather than calling PackageClause, so the
-// four no-clause conditions below are written in two places; PackageClause keeps its exported
-// contract for callers outside the package.
-//
-// ok is false under exactly the four conditions under which buildRecord records no clause for a
-// file: base's extension names no language or no registered strategy (LanguageForExtension
-// and StrategyFor), src is not valid UTF-8, a treesitter.WithTree parse of src returns an error, or
-// the strategy's own Package result is the empty string.
-//
-// The UTF-8 check lives here, inside PackageClause, rather than in each caller: this is the one
-// place both sides of a directory's clause vote pass through, so a caller-side check would hold
-// only for the caller that reads from disk and leave bytes fetched from a revision unchecked,
-// letting one file vote on one side of a comparison only.
+// PackageClause returns the package clause a file named base, holding src, declares.
+// The answer depends on base and src alone, so the same bytes answer alike wherever they were read from.
+// ok is false when base has no parsable language, src is not valid UTF-8, the parse fails or no clause is declared.
 func PackageClause(base string, src []byte) (clause string, ok bool) {
 	lang, hasLang := LanguageForExtension(filepath.Ext(base))
 	if !hasLang {
@@ -197,12 +183,10 @@ func PackageClause(base string, src []byte) (clause string, ok bool) {
 // which files were counted. For the same reason it does not apply the engine's own ignore set —
 // the caller's enumeration rule is what decides which files count, not this method's own filtering.
 //
-// A base name it cannot read, whose bytes are not valid UTF-8, that fails to parse, or whose clause
-// is empty is skipped and records no clause in the returned map — the same rule buildRecord
-// applies to a file that casts no vote — and none of those is an error: a base name listed by the
-// caller but deleted from the working tree is a routine input for the delta verb, not a failure of
-// the whole call. The returned error is reserved for a failure of the call itself, such as dirRel
-// naming a directory this process cannot read.
+// A file that is unreadable, not valid UTF-8, unparsable or without a clause records no clause in the returned map.
+// That is the same rule a file record follows for a file that casts no vote, and it is not an error:
+// a base name listed by the caller but deleted from the working tree is a routine input.
+// The returned error is reserved for a failure of the call itself, such as dirRel naming an unreadable directory.
 func (r *Repo) ClauseMapForFiles(dirRel string, bases []string) (map[string]string, error) {
 	dirPath := r.absDir(dirRel)
 	info, err := os.Stat(dirPath)

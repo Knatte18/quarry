@@ -5,13 +5,58 @@ package engine
 
 import (
 	"errors"
+	"maps"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/Knatte18/quarry/glyph"
 )
+
+// overlapStrategy is a registered strategy whose first extracted file waits until a second file is being extracted.
+type overlapStrategy struct {
+	Strategy
+	files      atomic.Int32
+	second     chan struct{}
+	overlapped atomic.Bool
+}
+
+// Header implements Strategy.
+func (s *overlapStrategy) Header(root *ts.Node, src []byte) string {
+	switch s.files.Add(1) {
+	case 1:
+		select {
+		case <-s.second:
+			s.overlapped.Store(true)
+		case <-time.After(5 * time.Second):
+		}
+	case 2:
+		close(s.second)
+	}
+	return s.Strategy.Header(root, src)
+}
+
+// installOverlapStrategy wraps the registered Go strategy in an overlapStrategy until the test ends.
+// It also lets at least two goroutines run at once.
+func installOverlapStrategy(t *testing.T) *overlapStrategy {
+	t.Helper()
+	overlap := &overlapStrategy{Strategy: strategies["go"], second: make(chan struct{})}
+	wrapped := maps.Clone(strategies)
+	wrapped["go"] = overlap
+	previous := swapRegistry(wrapped)
+	t.Cleanup(func() { swapRegistry(previous) })
+
+	procs := runtime.GOMAXPROCS(0)
+	runtime.GOMAXPROCS(max(procs, 2))
+	t.Cleanup(func() { runtime.GOMAXPROCS(procs) })
+	return overlap
+}
 
 // assertBuilds fails unless every path in want was built exactly once and builds holds no other path.
 // The expected set is written out from the fixture, never read back from what the memo saw requested.
@@ -70,7 +115,10 @@ func memoTargets() []string {
 // member path builds into the call's shared memo.
 // pkg/README.md and pkg/b_test.go are first built by self targets and then requested with symbols by
 // the member path, so a count of 1 for them pins that the member path reuses records the self path built.
+// It also asserts that two files of one directory are extracted at the same time.
+// It is not parallel: it replaces the strategy registry and may raise GOMAXPROCS.
 func TestResolve_BuildsEachFileOnce(t *testing.T) {
+	overlap := installOverlapStrategy(t)
 	r := openScratchRepo(t, "memo-builds-once", memoFixture())
 	m, err := newUnitMemo(r)
 	if err != nil {
@@ -91,6 +139,9 @@ func TestResolve_BuildsEachFileOnce(t *testing.T) {
 		"pkg/a.go", "pkg/b.go", "pkg/b_test.go", "pkg/README.md", "pkg/sub/s.go",
 		"other/o.go", "mem/m.go", "mem/notes.txt",
 	})
+	if !overlap.overlapped.Load() {
+		t.Error("no two files were extracted at the same time; want a directory's files extracted concurrently")
+	}
 }
 
 // TestResolve_MemoAnswersMatchFreshCalls checks that answers from a shared memo equal answers from

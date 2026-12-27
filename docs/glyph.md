@@ -634,8 +634,7 @@ A `.cs` file is enclosed on the working tree and at a revision like a Go file, a
 Its exact rename tier substitutes the identifier without its arity suffix (`Draw<>` as `Draw`) and never pairs an operator, conversion operator, indexer, finalizer or static constructor, since no identifier names them.
 Its evidence tier reports a pair with the same unit, owner chain and kind and either a different name or, for C#, the same name with different parameters, since a parameter change is a new glyph (§4).
 
-Measured cost (Loomyard, 4-core WSL2, in-process, source read fresh every time): 5–8 ms for a
-5-file unit, 24–65 ms for a 35-file unit, ~100 ms for twenty glyphs across five units.
+The measured cost of a lookup is the performance note in `docs/rewrite-plan.md` §5.
 
 ## 6. Writing glyphs down, and the one implementation
 

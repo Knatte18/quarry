@@ -1,6 +1,6 @@
 // memo.go holds the per-call record memo every extraction path reads.
 // A memo is a local of one exported call and dies with it, which keeps the engine inside its no-cache rule.
-// Each file is read and parsed at most once per call.
+// Each file is read and parsed at most once per call, and the files of one directory are parsed concurrently.
 
 package engine
 
@@ -10,6 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -230,41 +233,99 @@ func lineCount(src []byte) int {
 	return count
 }
 
-// buildRecord reads and parses base inside dirRel once and returns everything extraction needs from it:
-// header, flags, package clause, package doc, declared namespaces and, when withSymbols, symbols (Go symbols under the placeholder unit "").
-// The bytes come from read, called with the file's repository-relative path.
-// A Python file's unit is computed from its path by PythonUnit with hasInit before extraction and handed to the strategy;
-// a Python file whose path spells no unit has every id dropped.
-// A TypeScript or Rust file's unit is its path, by TypeScriptUnit or RustUnit, when fileCounts counts the file;
-// such a file whose path spells no unit, or that does not count, has every id dropped.
-// A TypeScript file is parsed with the grammar TypeScriptGrammar chooses by its extension.
+// recordParse is the parse a file's record still needs once the file is read and its unit decided.
+// Separate recordParses may run concurrently.
+type recordParse struct {
+	// rec is the record run completes.
+	rec *fileRecord
+	// base is the file's base name and src its bytes, which are valid UTF-8.
+	base     string
+	src      []byte
+	lang     string
+	strategy Strategy
+	// unit is the unit handed to the strategy; hasUnit is false for a file that must have one and has none.
+	unit    string
+	hasUnit bool
+}
+
+// run parses the file and completes its record with everything extraction needs:
+// header, flags, package clause, package doc, declared namespaces and, when the record's withSymbols is set, symbols.
+// A TypeScript file is parsed with the grammar its extension calls for.
 // A parse error makes the record lossy unless it lies wholly inside an intact Go, TypeScript or Rust function body.
 // A strategy that dropped a declaration makes the record lossy, whether or not symbols were requested.
 // An id the strategy could not spell is one such drop.
 // A Python, TypeScript or Rust file with no unit is lossy too.
-// A read failure, invalid UTF-8 or a failed parse yields a record holding only err
-// (and lines, when the bytes were read);
-// a file with no language or strategy yields a record holding only its header and lines.
-func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error), hasInit func(dir string) bool, fileCounts func(rel string) bool) *fileRecord {
+// A failed parse leaves the record holding only err and lines.
+func (p *recordParse) run() {
+	rec := p.rec
+	err := treesitter.WithTree(grammarFor(p.lang, p.base), p.src, func(root *ts.Node, partial bool) error {
+		rec.header = FirstParagraph(p.strategy.Header(root, p.src))
+		rec.test = p.strategy.TestFile(p.base)
+		rec.generated = p.strategy.Generated(root, p.src)
+		rec.clause = p.strategy.Package(root, p.src)
+		rec.hasClause = rec.clause != ""
+		rec.packageDoc = p.strategy.PackageDoc(root, p.src)
+		if declarer, ok := p.strategy.(namespaceDeclarer); ok {
+			rec.namespaces = declarer.Namespaces(root, p.src)
+		}
+		symbols, dropped := p.strategy.Symbols(p.unit, root, p.src)
+		rec.lossy = parseLossy(p.lang, root, partial) || len(dropped) > 0 || !p.hasUnit
+		if rec.withSymbols {
+			rec.symbols = symbols
+		}
+		rec.parsed = true
+		rec.lang = p.lang
+		return nil
+	})
+	if err != nil {
+		rec.err = err.Error()
+	}
+}
+
+// runParses runs every parse in parses, at most GOMAXPROCS of them at a time, and returns when all are done.
+func runParses(parses []*recordParse) {
+	var next atomic.Int64
+	var workers sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(parses)) {
+		workers.Go(func() {
+			for i := next.Add(1) - 1; i < int64(len(parses)); i = next.Add(1) - 1 {
+				parses[i].run()
+			}
+		})
+	}
+	workers.Wait()
+}
+
+// buildRecord reads base inside dirRel once and returns its record together with the parse that completes it.
+// The parse is nil when the record is already complete:
+// a read failure or invalid UTF-8 yields a record holding only err (and lines, when the bytes were read),
+// and a file with no language or strategy yields a record holding only its header and lines.
+// The bytes come from read, called with the file's repository-relative path.
+// A Python file's unit is computed from its path with hasInit;
+// a Python file whose path spells no unit has every id dropped.
+// A TypeScript or Rust file's unit is its path when fileCounts counts the file;
+// such a file whose path spells no unit, or that does not count, has every id dropped.
+// read, hasInit and fileCounts are called only before buildRecord returns.
+func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel string) ([]byte, error), hasInit func(dir string) bool, fileCounts func(rel string) bool) (*fileRecord, *recordParse) {
 	rec := &fileRecord{withSymbols: withSymbols}
 
 	rel := joinRel(dirRel, base)
 	src, err := read(rel)
 	if err != nil {
 		rec.err = err.Error()
-		return rec
+		return rec, nil
 	}
 	rec.lines = lineCount(src)
 	if !utf8.Valid(src) {
 		rec.err = fmt.Sprintf("engine: %s: not valid UTF-8", rel)
-		return rec
+		return rec, nil
 	}
 
 	lang, hasLang := LanguageForExtension(filepath.Ext(base))
 	strategy, hasStrategy := StrategyFor(lang)
 	if !hasLang || !hasStrategy {
 		rec.header = HeaderForFile(base, src)
-		return rec
+		return rec, nil
 	}
 
 	unit, hasUnit := "", true
@@ -280,49 +341,29 @@ func (r *Repo) buildRecord(dirRel, base string, withSymbols bool, read func(rel 
 		unit, hasUnit = "", false
 	}
 
-	var parsedRec fileRecord
-	err = treesitter.WithTree(grammarFor(lang, base), src, func(root *ts.Node, partial bool) error {
-		parsedRec.header = FirstParagraph(strategy.Header(root, src))
-		parsedRec.test = strategy.TestFile(base)
-		parsedRec.generated = strategy.Generated(root, src)
-		parsedRec.clause = strategy.Package(root, src)
-		parsedRec.packageDoc = strategy.PackageDoc(root, src)
-		if declarer, ok := strategy.(namespaceDeclarer); ok {
-			parsedRec.namespaces = declarer.Namespaces(root, src)
-		}
-		symbols, dropped := strategy.Symbols(unit, root, src)
-		parsedRec.lossy = parseLossy(lang, root, partial) || len(dropped) > 0 || !hasUnit
-		if withSymbols {
-			parsedRec.symbols = symbols
-		}
-		return nil
-	})
-	if err != nil {
-		rec.err = err.Error()
-		return rec
-	}
-
-	parsedRec.lines = rec.lines
-	parsedRec.withSymbols = withSymbols
-	parsedRec.parsed = true
-	parsedRec.lang = lang
-	parsedRec.hasClause = parsedRec.clause != ""
-	return &parsedRec
+	return rec, &recordParse{rec: rec, base: base, src: src, lang: lang, strategy: strategy, unit: unit, hasUnit: hasUnit}
 }
 
-// record returns the memoised record for base inside dirRel.
-// A record built without symbols is rebuilt, and counted again, when symbols are later wanted:
-// an allSymbols memo builds every record with symbols and never rebuilds,
-// and a TOC memo requests each file once per call,
-// so the rebuild is a counted regression guard rather than an expected path.
-func (m *fileMemo) record(dirRel, base string, wantSymbols bool) *fileRecord {
+// startRecord returns the memoised record for base inside dirRel, and the parse the caller must run before reading it.
+// The parse is nil when the record is already complete.
+// A record built without symbols is rebuilt, and counted again, when symbols are later wanted.
+func (m *fileMemo) startRecord(dirRel, base string, wantSymbols bool) (*fileRecord, *recordParse) {
 	path := joinRel(dirRel, base)
 	if rec, ok := m.records[path]; ok && (!wantSymbols || rec.withSymbols) {
-		return rec
+		return rec, nil
 	}
 	m.builds[path]++
-	rec := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read, m.hasInit, m.fileCounts)
+	rec, parse := m.repo.buildRecord(dirRel, base, m.allSymbols || wantSymbols, m.read, m.hasInit, m.fileCounts)
 	m.records[path] = rec
+	return rec, parse
+}
+
+// record returns the memoised, complete record for base inside dirRel, with symbols when wantSymbols.
+func (m *fileMemo) record(dirRel, base string, wantSymbols bool) *fileRecord {
+	rec, parse := m.startRecord(dirRel, base, wantSymbols)
+	if parse != nil {
+		parse.run()
+	}
 	return rec
 }
 
@@ -330,9 +371,15 @@ func (m *fileMemo) record(dirRel, base string, wantSymbols bool) *fileRecord {
 // requesting symbols for the bases wantSymbols accepts.
 func (m *fileMemo) dirRecords(dirRel string, bases []string, wantSymbols func(base string) bool) map[string]*fileRecord {
 	recs := make(map[string]*fileRecord, len(bases))
+	var parses []*recordParse
 	for _, base := range bases {
-		recs[base] = m.record(dirRel, base, wantSymbols(base))
+		rec, parse := m.startRecord(dirRel, base, wantSymbols(base))
+		recs[base] = rec
+		if parse != nil {
+			parses = append(parses, parse)
+		}
 	}
+	runParses(parses)
 	return recs
 }
 

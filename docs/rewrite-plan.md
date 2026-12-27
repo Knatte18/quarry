@@ -165,10 +165,9 @@ the silent pick §3 forbids. **Phase 2** (parked — `docs/roadmap.md`): `impact
 caller as glyph + location + `verified: true`) and `assert-no-callers <glyph>` (the exit-code
 contract for a Delete card).
 
-Performance (2026-09-03, 4-core WSL2, Loomyard, no cache): resolve one glyph in a 35-file
-package 24–65 ms; twenty glyphs across five packages 76–109 ms; every symbol in the repository
-237–616 ms. Nearly all of it is cgo into tree-sitter; nothing on quarry's side is worth
-optimising yet.
+Performance (2026-12-27, Linux, Ryzen AI 7 445 also running other work, Loomyard at `d9c0253`, no cache):
+twenty glyphs across five packages take 276 ms with `GOMAXPROCS` at 1, 124 ms at 4 and 84 to 124 ms at 12.
+Nearly all of it is cgo into tree-sitter, so the files of one directory are parsed concurrently.
 
 ## 6. Languages
 

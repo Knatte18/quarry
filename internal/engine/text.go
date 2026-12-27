@@ -63,10 +63,6 @@ func StripComment(text, prefix string) string {
 // FirstParagraph is applied to text that has already been delimiter-stripped, never to raw comment
 // source — that ordering is the whole reason this one rule covers a "//" block and a "/* */" block
 // without a per-form special case.
-//
-// buildRecord, in memo.go, is the one caller computing a parsed file's header: every
-// file entry's Header goes through this same truncation, and an "optimization" that skips it for
-// some file entries would be a regression, not a simplification.
 func FirstParagraph(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {

@@ -5,15 +5,9 @@
 // for the caller outside this package that needs them: UnitsForClauseMap's own unitOf
 // delegates to unitFor for the per-file derivation, so each rule still exists exactly once.
 //
-// How many times a file is parsed, and why. Each file is read and parsed once per call, by
-// buildRecord in memo.go, which extracts the clause, header, flags, package doc and symbols from
-// one parse with a placeholder unit. The unit is a directory-level fact, so it is stamped onto a
-// copy of the symbols after the directory's clause vote (fileMemo.dirVote) fixes it.
-//
-// The cost is priced, not assumed: one parse of every file in this repository is measured at
-// 616 ms for 469 files, so a whole-tree walk with symbols is under a second and the round trip's
-// own lookup pass brings it to under 2 s — two orders of magnitude inside go test's default
-// timeout, with no cache and no concurrency.
+// Each file is read and parsed once per call.
+// The unit is a directory-level fact, so symbols are extracted under a placeholder unit.
+// The real unit is stamped onto a copy of them after the directory's clause vote fixes it.
 
 package engine
 

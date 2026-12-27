@@ -148,7 +148,7 @@ func tupleSetDiff(want, got []spanTuple) (missing, extra []spanTuple) {
 // and outside go test's default timeout.
 //
 // The walk (through exported TOC, with its own memo) and the member lookup now run the same
-// extraction code, buildRecord, over separately built records, so the round trip no longer compares
+// extraction code, recordParse.run, over separately built records, so the round trip no longer compares
 // two independent extractions. It proves the two consumers' filter and stamping layers agree — every
 // walked symbol is found by the member path and vice versa — and that each ID round-trips through
 // glyph.Parse; extraction correctness stays guarded by the TOC goldens, the Loomyard goldens and the
