@@ -108,15 +108,12 @@ func (w *csharpWalker) walkType(decl *ts.Node, namespace string, owners []string
 	switch decl.Kind() {
 	case "record_declaration", "record_struct_declaration":
 		if primary != nil {
+			w.mintPrimaryConstructor(decl, primary, namespace, chain)
 			w.mintPositionalProperties(primary, body, namespace, chain)
 		}
 	case "class_declaration", "struct_declaration":
 		if primary != nil {
-			w.mint(csharpDecl{
-				kind: KindConstructor, unit: namespace, owner: chain,
-				name:   w.csharpIdentifier(decl.ChildByFieldName("name")),
-				params: w.csharpParams(primary), node: primary,
-			})
+			w.mintPrimaryConstructor(decl, primary, namespace, chain)
 		}
 	}
 
@@ -127,11 +124,18 @@ func (w *csharpWalker) walkType(decl *ts.Node, namespace string, owners []string
 	case "declaration_list":
 		w.walkScope(body, namespace, chain)
 	case "enum_member_declaration_list":
-		for i := uint(0); i < body.ChildCount(); i++ {
-			member := body.Child(i)
-			if member.Kind() != "enum_member_declaration" {
-				continue
-			}
+		w.walkEnumMembers(body, namespace, chain)
+	}
+}
+
+// walkEnumMembers mints the enum members directly in parent, an enum body or a preprocessor branch in one.
+func (w *csharpWalker) walkEnumMembers(parent *ts.Node, namespace string, chain []string) {
+	for i := uint(0); i < parent.ChildCount(); i++ {
+		member := parent.Child(i)
+		switch member.Kind() {
+		case "preproc_if", "preproc_elif", "preproc_else":
+			w.walkEnumMembers(member, namespace, chain)
+		case "enum_member_declaration":
 			w.mint(csharpDecl{
 				kind: KindConst, unit: namespace, owner: chain,
 				name: w.csharpIdentifier(member.ChildByFieldName("name")),
@@ -139,6 +143,15 @@ func (w *csharpWalker) walkType(decl *ts.Node, namespace string, owners []string
 			})
 		}
 	}
+}
+
+// mintPrimaryConstructor mints the constructor the type decl declares by its parameter list, which is the symbol's span.
+func (w *csharpWalker) mintPrimaryConstructor(decl, list *ts.Node, namespace string, chain []string) {
+	w.mint(csharpDecl{
+		kind: KindConstructor, unit: namespace, owner: chain,
+		name:   w.csharpIdentifier(decl.ChildByFieldName("name")),
+		params: w.csharpParams(list), node: list,
+	})
 }
 
 // mintPositionalProperties mints one property per positional parameter of a record whose own body declares no member of the same name.

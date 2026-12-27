@@ -8,9 +8,16 @@ package engine
 
 import (
 	"strings"
+	"unicode"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
+
+	"github.com/Knatte18/quarry/glyph"
 )
+
+// unparsedKind marks a token holding source text the parse tree leaves out, its whitespace normalised.
+// It matches no grammar's node kind.
+const unparsedKind = "\x00unparsed\x00"
 
 // token is one leaf node's kind and text, both copied into plain strings so the value owns its own
 // memory. treesitter.WithTree's own doc comment forbids retaining a node past its callback's
@@ -50,13 +57,14 @@ type symbolStreams struct {
 // operator compare equal. Whitespace and line numbers contribute nothing, and neither stream ever
 // includes a doc block, since the declaration node does not span it.
 //
+// The tree of a C# file may leave out directives and conditional branches of its source.
+// Such text between two leaves is one token of kind unparsedKind, so a change confined to it still differs.
+//
 // This function walks the tree once and assigns leaves to every containing symbol range in that
 // same walk; it never walks the tree a second time and never looks a node up per symbol.
 func tokenStreamsForSymbols(root *ts.Node, src []byte, symbols []Symbol) []symbolStreams {
 	streams := make([]symbolStreams, len(symbols))
-	walkLeaves(root, func(leaf *ts.Node) {
-		start := int(leaf.StartByte())
-		tok := token{kind: leaf.Kind(), text: NodeText(leaf, src)}
+	assign := func(tok token, start int, leaf *ts.Node) {
 		for i := range symbols {
 			sym := &symbols[i]
 			// A Rust doc comment may sit between an item's attributes and the item, inside this range.
@@ -67,6 +75,21 @@ func tokenStreamsForSymbols(root *ts.Node, src []byte, symbols []Symbol) []symbo
 				streams[i].body = append(streams[i].body, tok)
 			}
 		}
+	}
+
+	csharp := len(symbols) > 0 && symbols[0].Glyph.Lang == glyph.CSharp
+	previousEnd := 0
+	walkLeaves(root, func(leaf *ts.Node) {
+		start := int(leaf.StartByte())
+		if csharp && start > previousEnd {
+			between := string(src[previousEnd:start])
+			if text := strings.Join(strings.Fields(between), " "); text != "" {
+				blanks := len(between) - len(strings.TrimLeftFunc(between, unicode.IsSpace))
+				assign(token{kind: unparsedKind, text: text}, previousEnd+blanks, nil)
+			}
+		}
+		previousEnd = max(previousEnd, int(leaf.EndByte()))
+		assign(token{kind: leaf.Kind(), text: NodeText(leaf, src)}, start, leaf)
 	})
 	return streams
 }

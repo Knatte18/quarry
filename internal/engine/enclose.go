@@ -40,6 +40,7 @@ type EncloseResult struct {
 	// and its presence alone means the range is not inside any member.
 	Unit string `json:"unit,omitempty"`
 	// Lossy is true when a syntax error in the file may leave the answer incomplete.
+	// A C# file is also lossy when a conditional branch left out of the parse may declare another name.
 	Lossy bool `json:"lossy,omitempty"`
 	// Error is the one-sentence rejection message, set only on a rejection.
 	Error string `json:"error,omitempty"`

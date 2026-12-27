@@ -351,11 +351,23 @@ The pinned grammar, tree-sitter-rust v0.24.2, has three gaps outside any functio
 so a file writing one is `lossy`.
 
 A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`, `const`, `event`,
-`indexer` or `operator`; Go never emits the last five of those words. A record's positional
-parameter is a `property` unless the declaring part of the record declares a member of the same
+`indexer` or `operator`; Go never emits the last five of those words.
+The parameter list of a class, struct, record or record struct is its primary `constructor`,
+so `record Pair(int Left, int Right)` has the glyph `Pair.Pair(int,int)`.
+A record's positional parameter is also a `property` unless the declaring part of the record declares a member of the same
 name, and one inherited from a base record is still listed. A declaration whose minted glyph does
 not parse, such as a type named with a combining mark, which C# admits and the alphabet's letter,
 digit and `_` rule does not, gets no glyph, and its file is reported `lossy`.
+
+Every branch of a C# `#if` block that holds whole declarations, attributes or enum members counts, whatever its condition.
+The pinned grammar, tree-sitter-c-sharp v0.23.5, cannot parse a block that splits a declaration or a statement,
+nor a directive such as `#pragma` on a last line without a line break.
+When a file does not parse whole, the grammar therefore parses a copy in which such a block has its directives,
+and every branch but the first, replaced by spaces of the same length.
+A block inside a member's body, a base list, an attribute or a modifier list costs no glyph, and the file stays whole.
+One around `static` leaves the file `lossy`, because `static` is part of a static constructor's glyph.
+A block that reaches into a declaration's type, name or parameters, such as two alternative method heads over one body,
+gives the glyph of its first branch alone, and the file is reported `lossy`.
 
 ## 4. What a glyph does not carry
 
@@ -408,7 +420,7 @@ TypeScript merges the declarations of one name in one file into one symbol in th
 - several declarations of one interface, namespace or enum;
 - a class, a function or an enum merged with namespaces, and a class merged with interfaces;
 - an interface or a type alias merged with namespaces;
-- a `const`, `let` or `var` declarator beside a type alias or an interface;
+- a function, or a `const`, `let` or `var` declarator, beside a type alias or an interface, since a type and a value never collide;
 - members declared in several parts of a merged interface, or in both a class and an interface merged with it.
 
 Any other set of several matches, such as two implementations of one function, is `ambiguous`.
@@ -434,6 +446,19 @@ has no parameter list (a type, property, field or event), so `Renderer.Draw` mat
 glyph with empty parentheses, `Renderer.Draw()`, matches only a parameterless declaration; and a
 parameter list matches element by element. Go glyphs carry no parameters, so Go matching is
 unchanged.
+
+A member glyph's `not_found` with `unit: found` carries `incomplete` when some file of the unit was not read whole:
+the repository-relative paths, in order, of the unit's files that are `lossy`, not valid UTF-8 or unreadable.
+A self glyph's answer never carries the key.
+Any of them may declare the target, so the name is free only when the key is absent.
+`expand` carries the key as `resolve` does.
+The files of a unit are those of its Go directory, its Python module or its TypeScript or Rust path,
+and for C# the files declaring something in the namespace.
+A `lossy` C# file counts toward every namespace it declares and each prefix of one.
+A file whose package or namespace could not be read counts by where it stands:
+a Go file toward its directory's package, and toward the external test package too when it is a `_test.go` file,
+and a C# file toward the namespaces of the `.cs` files in its directory.
+A `.cs` file that is unreadable or not valid UTF-8, with no parsed `.cs` file in its directory belongs to no unit and is not listed.
 
 The four statuses above are a closed vocabulary a caller can check, not a set of strings to compare
 against ad hoc. An absent status names a pre-resolution rejection of the target string itself,

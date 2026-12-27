@@ -323,6 +323,11 @@ func TestRenderResolveText(t *testing.T) {
 			"pkg#Missing not_found (unit found)\n",
 		},
 		{
+			"GlyphNotFoundInIncompleteFiles",
+			ResolveResult{Target: "pkg#Missing", ID: "pkg#Missing", Status: StatusNotFound, Unit: StatusFound, Incomplete: []string{"pkg/a.go", "pkg/b.go"}},
+			"pkg#Missing not_found (unit found)\n[incomplete] pkg/a.go\n[incomplete] pkg/b.go\n",
+		},
+		{
 			"GlyphNotFoundUnitNotFound",
 			ResolveResult{Target: "pkg#Missing", ID: "pkg#Missing", Status: StatusNotFound, Unit: StatusNotFound},
 			"pkg#Missing not_found (unit not_found)\n",
@@ -462,6 +467,11 @@ func TestRenderExpandText(t *testing.T) {
 			"NotFoundUnitFound",
 			ExpandAnswer{ID: "pkg#Missing", Status: StatusNotFound, Unit: StatusFound},
 			"pkg#Missing not_found (unit found)\n",
+		},
+		{
+			"NotFoundInIncompleteFile",
+			ExpandAnswer{ID: "pkg#Missing", Status: StatusNotFound, Unit: StatusFound, Incomplete: []string{"pkg/a.go"}},
+			"pkg#Missing not_found (unit found)\n[incomplete] pkg/a.go\n",
 		},
 		{
 			"NotFoundUnitNotFound",

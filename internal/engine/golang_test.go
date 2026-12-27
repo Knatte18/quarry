@@ -109,6 +109,27 @@ func TestGoStrategy_Symbols(t *testing.T) {
 			},
 		},
 		{
+			name: "CommentTrailingACodeLineIsNoPartOfTheNextDeclaration",
+			src: "package p\n" +
+				"\n" +
+				"var alpha = 1 // the first\n" +
+				"var beta = 2\n" +
+				"\n" +
+				"const (\n" +
+				"\tGamma = 1 // the third\n" +
+				"\t// Delta doc.\n" +
+				"\tDelta = 2 /* the */ // fourth\n" +
+				"\tEpsilon = 3\n" +
+				")\n",
+			want: []Symbol{
+				{Kind: KindVar, ID: id("alpha"), Signature: "var alpha = 1", Start: 3, End: 3},
+				{Kind: KindVar, ID: id("beta"), Signature: "var beta = 2", Start: 4, End: 4},
+				{Kind: KindConst, ID: id("Gamma"), Signature: "const Gamma = 1", Start: 7, End: 7},
+				{Kind: KindConst, ID: id("Delta"), Signature: "const Delta = 2", Doc: "Delta doc.", Start: 8, End: 9},
+				{Kind: KindConst, ID: id("Epsilon"), Signature: "const Epsilon = 3", Start: 10, End: 10},
+			},
+		},
+		{
 			name: "CommentBlockSeparatedFromDeclarationByBlankLineIsNotADocstring",
 			src: "package p\n" +
 				"\n" +

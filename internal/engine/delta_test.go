@@ -6,6 +6,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Knatte18/quarry/glyph"
@@ -484,6 +485,18 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 		}
 		if f := ans.Files[0]; f.LossyBefore || f.LossyAfter {
 			t.Errorf("Files[0] = %+v; want neither side lossy", f)
+		}
+
+		// The grammar never sees the #else branch below, since the block splits a statement.
+		split := "class C\n{\n    int Same() { return 1; }\n    int Split(int x)\n    {\n#if A\n        if (x == 1) {\n#else\n        if (x == %s) {\n#endif\n            return 1;\n        }\n        return 0;\n    }\n}\n"
+		ans = mustDelta(t, []DeltaEntry{{
+			Path: "b.cs", Before: []byte(strings.Replace(split, "%s", "2", 1)), After: []byte(strings.Replace(split, "%s", "3", 1)),
+		}})
+		if !changedEquals(findModified(t, ans.Modified, "global#C.Split(int)"), ChangedBody) {
+			t.Errorf("Modified = %+v; want global#C.Split(int) with [body]", ans.Modified)
+		}
+		if containsID(ans.Created, "global#C.Same()") || len(ans.Created)+len(ans.Deleted) != 0 {
+			t.Errorf("Created/Deleted = %+v/%+v; want none", ans.Created, ans.Deleted)
 		}
 	})
 

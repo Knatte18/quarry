@@ -34,3 +34,13 @@ export class Registry {
     return fallback;
   }
 }
+
+export type Post = { id: number };
+export function Post(): void {}
+
+export type Both = string;
+export interface Both {}
+export function Both(): void {}
+
+export const first = 1; /** Trails first. */
+export const second = 2;

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -81,12 +82,20 @@ type unitDirsResult struct {
 	collision bool
 }
 
+// goUnit is what the files of one Go unit yield.
+type goUnit struct {
+	// symbols are the unit's symbols, ordered by file then start line.
+	symbols []Symbol
+	// incomplete are the repository-relative paths, in order, of the unit's files that may hold a declaration symbols lacks.
+	incomplete []string
+}
+
 // unitMemo is the per-call memo Resolve and Expand build once and discard when their call returns:
 // it turns repeated lookups of the same unit across many targets into one extraction and one
 // unitDirs call per unit, rather than one per target, and it shares one record per file across
 // every self and member target in the call. unitMemo is a local of the exported entry point and
 // dies with it — nothing is stored on Repo, because a memo that cannot outlive the call it was
-// built in cannot go stale, which is what keeps this inside the engine's no-cache rule. symbolsOf
+// built in cannot go stale, which is what keeps this inside the engine's no-cache rule. goUnitOf
 // is the only site in either verb that calls symbolsOfUnit; SpansOf is deliberately not used by
 // either verb, because it is the per-glyph wrapper and calling it per target would repeat each
 // unit's extraction once per target.
@@ -95,8 +104,8 @@ type unitMemo struct {
 	ig   *ignoreSet
 	// files holds the per-file records shared by every self and member target in the call.
 	files *fileMemo
-	// symbols memoises symbolsOfUnit's result per unit.
-	symbols map[string][]Symbol
+	// goUnits memoises symbolsOfUnit's result per unit.
+	goUnits map[string]goUnit
 	// dirs memoises unitDirs' result per unit.
 	dirs map[string]unitDirsResult
 	// extractions counts the unit extractions requested (symbolsOfUnit calls), not parses;
@@ -127,27 +136,27 @@ func newUnitMemo(r *Repo) (*unitMemo, error) {
 		repo:    r,
 		ig:      ig,
 		files:   newFileMemo(r, true),
-		symbols: make(map[string][]Symbol),
+		goUnits: make(map[string]goUnit),
 		dirs:    make(map[string]unitDirsResult),
 	}, nil
 }
 
-// symbolsOf returns unit's symbols, extracting them on the first call and returning the memoised
-// slice on every later one. extractions is incremented before the underlying call, not after a
+// goUnitOf returns what the files of the Go unit yield, extracting it on the first call and returning
+// the memoised value on every later one. extractions is incremented before the underlying call, not after a
 // successful return, so the counter means what its doc comment says: calls made, not calls that
 // succeeded. The extraction builds into the memo's shared record memo, never a fresh one, so a
 // self target in the same call reuses those records.
-func (m *unitMemo) symbolsOf(unit string) ([]Symbol, error) {
-	if symbols, ok := m.symbols[unit]; ok {
-		return symbols, nil
+func (m *unitMemo) goUnitOf(unit string) (goUnit, error) {
+	if extracted, ok := m.goUnits[unit]; ok {
+		return extracted, nil
 	}
 	m.extractions++
-	symbols, err := m.repo.symbolsOfUnit(unit, m.ig, m.files)
+	extracted, err := m.repo.symbolsOfUnit(unit, m.ig, m.files)
 	if err != nil {
-		return nil, err
+		return goUnit{}, err
 	}
-	m.symbols[unit] = symbols
-	return symbols, nil
+	m.goUnits[unit] = extracted
+	return extracted, nil
 }
 
 // dirsOf returns unit's directory list and collision flag, memoising m.repo.unitDirs(unit). It
@@ -205,8 +214,53 @@ func (m *unitMemo) unitSymbols(g glyph.Glyph) ([]Symbol, error) {
 		}
 		return listing.symbols(g.Unit, m.files), nil
 	default:
-		return m.symbolsOf(g.Unit)
+		extracted, err := m.goUnitOf(g.Unit)
+		return extracted.symbols, err
 	}
+}
+
+// incompleteFiles returns the sorted paths of the files of g's unit that may hold a declaration unitSymbols lacks.
+// Such a file could not be read or parsed at all, or its parse is lossy.
+// It returns nil when the unit was read whole.
+func (m *unitMemo) incompleteFiles(g glyph.Glyph) ([]string, error) {
+	var files []string
+	switch g.Lang {
+	case glyph.TypeScript, glyph.Rust:
+		if m.files.fileCounts(g.Unit) {
+			files = []string{g.Unit}
+		}
+	case glyph.CSharp:
+		scan, err := m.csharp()
+		if err != nil {
+			return nil, err
+		}
+		return scan.incomplete[g.Unit], nil
+	case glyph.Python:
+		listing, err := m.python()
+		if err != nil {
+			return nil, err
+		}
+		files = listing.files[g.Unit]
+	default:
+		extracted, err := m.goUnitOf(g.Unit)
+		return extracted.incomplete, err
+	}
+
+	var incomplete []string
+	for _, rel := range files {
+		dir, base := splitDirBase(rel)
+		if m.files.record(dir, base, true).incomplete() {
+			incomplete = append(incomplete, rel)
+		}
+	}
+	return incomplete, nil
+}
+
+// sortedUnion returns the strings of a and b in order, each once, or nil when there are none.
+func sortedUnion(a, b []string) []string {
+	merged := slices.Concat(a, b)
+	slices.Sort(merged)
+	return slices.Compact(merged)
 }
 
 // resolvedLanguages are the alphabets a target is parsed under, in the order their answers are gathered.
@@ -455,7 +509,7 @@ type alphabetAnswer struct {
 	lang glyph.Language
 	// self reports that the target is a self glyph.
 	self bool
-	// res carries Target, ID, Status and the matches, and no Unit: mergeResolve decides it.
+	// res carries Target, ID, Status, the matches and the alphabet's own Incomplete, and no Unit: mergeResolve decides it.
 	res ResolveResult
 	// unitFound reports that the alphabet's unit exists: a Go directory, a declared C# namespace, a minted Python module or a TypeScript or Rust file that counts.
 	unitFound bool
@@ -516,6 +570,10 @@ func (r *Repo) resolveIn(g glyph.Glyph, target string, m *unitMemo) (alphabetAns
 		res.Symbols = matches
 	case StatusAmbiguous:
 		res.Candidates = matches
+	case StatusNotFound:
+		if res.Incomplete, err = m.incompleteFiles(g); err != nil {
+			return alphabetAnswer{}, err
+		}
 	}
 	answer.res = res
 	return answer, nil
@@ -524,6 +582,7 @@ func (r *Repo) resolveIn(g glyph.Glyph, target string, m *unitMemo) (alphabetAns
 // mergeResolve combines the answers of the alphabets that accepted target into its one answer.
 // Unit is set on a not_found answer and on nothing else:
 // found when an accepting alphabet found its unit, not_found otherwise.
+// Incomplete is set on a not_found answer alone too, and holds the files of every accepting alphabet.
 //
 //   - One alphabet matches: its answer stands.
 //   - Several match a member glyph: ambiguous, with the candidates of each, each carrying its language.
@@ -553,6 +612,9 @@ func mergeResolve(target string, answers []alphabetAnswer) ResolveResult {
 			res.Unit = StatusNotFound
 			if unitFound {
 				res.Unit = StatusFound
+			}
+			for _, answer := range answers {
+				res.Incomplete = sortedUnion(res.Incomplete, answer.res.Incomplete)
 			}
 		}
 	case 1:
@@ -757,10 +819,12 @@ func dirChainBelowRoot(dirRel string) []string {
 // unspellable contributes nothing — exactly as it contributes no symbols to a walk answer, which is
 // what keeps the two readings equal. A parse the grammar reports an error on still contributes its
 // surviving symbols, for the same reason.
-func (r *Repo) symbolsOfUnit(unit string, ig *ignoreSet, m *fileMemo) ([]Symbol, error) {
+// Every such .go file is named in the result's incomplete list, as symbolsOfDir assigns files to units.
+func (r *Repo) symbolsOfUnit(unit string, ig *ignoreSet, m *fileMemo) (goUnit, error) {
 	dirs, _ := r.unitDirs(unit)
 
 	symbols := make([]Symbol, 0)
+	var incomplete []string
 	for _, dirRel := range dirs {
 		chain := dirChainBelowRoot(dirRel)
 		counts := make([]int, 0, len(chain))
@@ -774,10 +838,10 @@ func (r *Repo) symbolsOfUnit(unit string, ig *ignoreSet, m *fileMemo) ([]Symbol,
 			counts = append(counts, n)
 		}
 
-		var dirSymbols []Symbol
+		var inDir goUnit
 		var dirErr error
 		if extendErr == nil {
-			dirSymbols, dirErr = r.symbolsOfDir(unit, dirRel, ig, m)
+			inDir, dirErr = r.symbolsOfDir(unit, dirRel, ig, m)
 		}
 
 		// Trim exactly what was extended, in reverse, regardless of whether extending or reading this
@@ -789,12 +853,13 @@ func (r *Repo) symbolsOfUnit(unit string, ig *ignoreSet, m *fileMemo) ([]Symbol,
 		}
 
 		if extendErr != nil {
-			return nil, extendErr
+			return goUnit{}, extendErr
 		}
 		if dirErr != nil {
-			return nil, dirErr
+			return goUnit{}, dirErr
 		}
-		symbols = append(symbols, dirSymbols...)
+		symbols = append(symbols, inDir.symbols...)
+		incomplete = sortedUnion(incomplete, inDir.incomplete)
 	}
 
 	sort.SliceStable(symbols, func(i, j int) bool {
@@ -803,20 +868,24 @@ func (r *Repo) symbolsOfUnit(unit string, ig *ignoreSet, m *fileMemo) ([]Symbol,
 		}
 		return symbols[i].Start < symbols[j].Start
 	})
-	return symbols, nil
+	return goUnit{symbols: symbols, incomplete: incomplete}, nil
 }
 
 // symbolsOfDir is the Go alphabet's unit collection: it admits Go records only.
+// An incomplete file whose package clause was read counts toward the clause's unit.
+// One whose clause was not read counts toward the directory's own unit.
+// It counts toward the external test unit too when its name ends in "_test.go".
+//
 // It returns every symbol in dirRel whose glyph unit (per unitFor) is exactly unit. It
 // reads dirRel once with os.ReadDir, drops every entry ig.match excludes and every directory and
 // symlink entry, then reuses the call's directory vote, built from the files' records in m, to
 // learn each file's own package clause before deciding, file by file, whether that file's unitFor
 // result is the unit being searched for. Matching files contribute their recorded symbols stamped
 // with unit and the file's path.
-func (r *Repo) symbolsOfDir(unit, dirRel string, ig *ignoreSet, m *fileMemo) ([]Symbol, error) {
+func (r *Repo) symbolsOfDir(unit, dirRel string, ig *ignoreSet, m *fileMemo) (goUnit, error) {
 	osEntries, err := os.ReadDir(r.absDir(dirRel))
 	if err != nil {
-		return nil, fmt.Errorf("engine: read dir %q: %w", dirRel, err)
+		return goUnit{}, fmt.Errorf("engine: read dir %q: %w", dirRel, err)
 	}
 
 	var fileEntries []os.DirEntry
@@ -838,7 +907,7 @@ func (r *Repo) symbolsOfDir(unit, dirRel string, ig *ignoreSet, m *fileMemo) ([]
 	recs := m.dirRecords(dirRel, bases, func(string) bool { return true })
 	v := m.dirVote(dirRel, recs, true)
 
-	var symbols []Symbol
+	var found goUnit
 	for _, base := range bases {
 		rec := recs[base]
 		if !rec.hasClause {
@@ -846,6 +915,10 @@ func (r *Repo) symbolsOfDir(unit, dirRel string, ig *ignoreSet, m *fileMemo) ([]
 			// invalid UTF-8, an unparseable file, or an empty package clause. None of those
 			// contribute a vote to the directory's tie-break, and none of them contribute a symbol
 			// here either — the same rule the walk applies.
+			inUnit := unit == dirRel || strings.HasSuffix(base, "_test.go")
+			if filepath.Ext(base) == ".go" && inUnit && rec.incomplete() {
+				found.incomplete = append(found.incomplete, joinRel(dirRel, base))
+			}
 			continue
 		}
 		if rec.lang != "go" {
@@ -854,9 +927,12 @@ func (r *Repo) symbolsOfDir(unit, dirRel string, ig *ignoreSet, m *fileMemo) ([]
 		if unitFor(dirRel, v.pkg, rec.clause) != unit {
 			continue
 		}
-		symbols = append(symbols, stampSymbols(rec.symbols, unit, joinRel(dirRel, base))...)
+		found.symbols = append(found.symbols, stampSymbols(rec.symbols, unit, joinRel(dirRel, base))...)
+		if rec.incomplete() {
+			found.incomplete = append(found.incomplete, joinRel(dirRel, base))
+		}
 	}
-	return symbols, nil
+	return found, nil
 }
 
 // sameOwner reports whether a and b name the same owner chain: both nil (a package-level name), or

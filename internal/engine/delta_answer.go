@@ -75,6 +75,7 @@ type DeltaFile struct {
 	Error string `json:"error,omitempty"`
 	// LossyBefore is true when the before side's parse reported a syntax error that may leave its surviving symbols incomplete.
 	// A Go, TypeScript or Rust error lying wholly inside an intact function body leaves them complete.
+	// A C# side is also lossy when a conditional branch left out of the parse may declare another name.
 	LossyBefore bool `json:"lossy_before,omitempty"`
 	// LossyAfter mirrors LossyBefore for the after side.
 	LossyAfter bool `json:"lossy_after,omitempty"`

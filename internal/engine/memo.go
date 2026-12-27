@@ -39,6 +39,7 @@ type fileRecord struct {
 	// test and generated are the strategy's flags.
 	// lossy is set when a parse error may have cost declarations, as parseLossy decides,
 	// and when the strategy dropped a declaration it minted an id for.
+	// A C# file is also lossy when a conditional branch left out of the parse may declare another name.
 	test, generated, lossy bool
 	// clause is the file's package clause; hasClause reports it is non-empty.
 	clause    string
@@ -52,6 +53,11 @@ type fileRecord struct {
 	// withSymbols records whether symbols were requested when the record was built, whatever the
 	// outcome: a file that could not yield symbols is never rebuilt for them.
 	withSymbols bool
+}
+
+// incomplete reports whether the file may hold a declaration symbols lacks: it was not read whole, or its parse is lossy.
+func (rec *fileRecord) incomplete() bool {
+	return rec.err != "" || rec.lossy
 }
 
 // dirVote is a directory's clause vote.

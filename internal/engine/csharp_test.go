@@ -63,9 +63,10 @@ type csharpWant struct {
 func TestCSharpStrategy_Symbols(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		src  string
-		want []csharpWant
+		name        string
+		src         string
+		want        []csharpWant
+		wantPartial bool
 	}{
 		{
 			name: "TypeKindsAndEnumMembers",
@@ -87,8 +88,10 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				{id: "N#E.A", kind: KindConst, start: 6, end: 6},
 				{id: "N#E.B", kind: KindConst, start: 6, end: 6},
 				{id: "N#R", kind: KindType, start: 7, end: 7, headStart: 7, headEnd: 7},
+				{id: "N#R.R(int)", kind: KindConstructor, start: 7, end: 7},
 				{id: "N#R.X", kind: KindProperty, start: 7, end: 7},
 				{id: "N#RS", kind: KindType, start: 8, end: 8, headStart: 8, headEnd: 8},
+				{id: "N#RS.RS(int)", kind: KindConstructor, start: 8, end: 8},
 				{id: "N#RS.Z", kind: KindProperty, start: 8, end: 8},
 				{id: "N#D", kind: KindType, start: 9, end: 9, headStart: 9, headEnd: 9},
 			},
@@ -111,6 +114,23 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				{id: "N#A", kind: KindType, start: 3, end: 5, doc: "<summary>xml</summary>\n<remarks>r</remarks>", headStart: 3, headEnd: 5},
 				{id: "N#B", kind: KindType, start: 6, end: 8, doc: "plain\ndoc", headStart: 6, headEnd: 8},
 				{id: "N#C", kind: KindType, start: 9, end: 11, doc: "block\ndoc", headStart: 9, headEnd: 11},
+			},
+		},
+		{
+			name: "CommentTrailingACodeLineIsNoPartOfTheNextMember",
+			src: "\ufeff// doc\n" +
+				"public class C\n" +
+				"{\n" +
+				"    int a; // the first\n" +
+				"    int b; // the second\n" +
+				"    // own\n" +
+				"    int c;\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 8, doc: "doc", headStart: 1, headEnd: 2},
+				{id: "global#C.a", kind: KindField, start: 4, end: 4},
+				{id: "global#C.b", kind: KindField, start: 5, end: 5},
+				{id: "global#C.c", kind: KindField, start: 6, end: 7, doc: "own"},
 			},
 		},
 		{
@@ -238,6 +258,7 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"}\n",
 			want: []csharpWant{
 				{id: "N#Point", kind: KindType, start: 3, end: 3, headStart: 3, headEnd: 3},
+				{id: "N#Point.Point(int)", kind: KindConstructor, start: 3, end: 3},
 				{id: "N#Point.X", kind: KindProperty, start: 3, end: 3},
 			},
 		},
@@ -250,6 +271,7 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"}\n",
 			want: []csharpWant{
 				{id: "N#Q", kind: KindType, start: 3, end: 3, headStart: 3, headEnd: 3, partial: true},
+				{id: "N#Q.Q(int)", kind: KindConstructor, start: 3, end: 3},
 				{id: "N#Q.Z", kind: KindProperty, start: 3, end: 3},
 				{id: "N#Q", kind: KindType, start: 4, end: 4, headStart: 4, headEnd: 4, partial: true},
 				{id: "N#Q.Z", kind: KindProperty, start: 4, end: 4},
@@ -264,8 +286,10 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"}\n",
 			want: []csharpWant{
 				{id: "N#Base", kind: KindType, start: 3, end: 3, headStart: 3, headEnd: 3},
+				{id: "N#Base.Base(int)", kind: KindConstructor, start: 3, end: 3},
 				{id: "N#Base.Id", kind: KindProperty, start: 3, end: 3},
 				{id: "N#Derived", kind: KindType, start: 4, end: 4, headStart: 4, headEnd: 4},
+				{id: "N#Derived.Derived(int,int)", kind: KindConstructor, start: 4, end: 4},
 				{id: "N#Derived.Id", kind: KindProperty, start: 4, end: 4},
 				{id: "N#Derived.Extra", kind: KindProperty, start: 4, end: 4},
 			},
@@ -402,7 +426,8 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"}\n" +
 				"int Top() { return 1; }\n" +
 				"void System.IDisposable.Dispose2() { }\n",
-			want: nil,
+			want:        nil,
+			wantPartial: true,
 		},
 		{
 			name: "ExtensionBlockMembersAreNotGlyphed",
@@ -419,12 +444,211 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 			want: []csharpWant{
 				{id: "N#Ext", kind: KindType, start: 3, end: 9, headStart: 3, headEnd: 3},
 			},
+			wantPartial: true,
+		},
+		{
+			name: "DirectiveSplittingAStatementLeavesTheFileWhole",
+			src: "namespace N\n" +
+				"{\n" +
+				"    public class C\n" +
+				"    {\n" +
+				"#if A\n" +
+				"        public void M() { }\n" +
+				"#else\n" +
+				"        public void M() { }\n" +
+				"#endif\n" +
+				"        public void Split(int x)\n" +
+				"        {\n" +
+				"            if (x == 1) { }\n" +
+				"#if A\n" +
+				"            else if (x == 2) { }\n" +
+				"#endif\n" +
+				"            else { }\n" +
+				"#if A\n" +
+				"            if (x == 3)\n" +
+				"            {\n" +
+				"#else\n" +
+				"            {\n" +
+				"#endif\n" +
+				"            }\n" +
+				"        }\n" +
+				"        public void After() { }\n" +
+				"    }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "N#C", kind: KindType, start: 3, end: 26, headStart: 3, headEnd: 3},
+				{id: "N#C.M()", kind: KindMethod, start: 6, end: 6},
+				{id: "N#C.M()", kind: KindMethod, start: 8, end: 8},
+				{id: "N#C.Split(int)", kind: KindMethod, start: 10, end: 24},
+				{id: "N#C.After()", kind: KindMethod, start: 25, end: 25},
+			},
+		},
+		{
+			name: "DirectiveInABaseListAndBracesInLiterals",
+			src: "namespace N\n" +
+				"{\n" +
+				"    public class C\n" +
+				"#if A\n" +
+				"        : System.IDisposable\n" +
+				"#endif\n" +
+				"    {\n" +
+				"        public void M(string s)\n" +
+				"        {\n" +
+				"            s = @\"\"\"{\n" +
+				"#if }\";\n" +
+				"            s = $\"{(s == \"}\" ? \"{\" : s)}{{\" + '{' + '\\'';\n" +
+				"            s = \"\"\"{ \"\" \"\"\"; // {\n" +
+				"            s = $\"{s.Length:#'}\";\n" +
+				"#if A\n" +
+				"            if (s != null)\n" +
+				"#endif\n" +
+				"            { }\n" +
+				"        }\n" +
+				"#if A\n" +
+				"        [System.Obsolete]\n" +
+				"#endif\n" +
+				"        [System.CLSCompliant(false)]\n" +
+				"        public void After() { }\n" +
+				"    }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "N#C", kind: KindType, start: 3, end: 25, headStart: 3, headEnd: 5},
+				{id: "N#C.M(string)", kind: KindMethod, start: 8, end: 19},
+				{id: "N#C.After()", kind: KindMethod, start: 20, end: 24},
+			},
+		},
+		{
+			name: "DirectiveSplittingAMethodHeadLeavesTheFilePartial",
+			src: "namespace N\n" +
+				"{\n" +
+				"    public class C\n" +
+				"    {\n" +
+				"#if A\n" +
+				"        public void First()\n" +
+				"#else\n" +
+				"        public void Second()\n" +
+				"#endif\n" +
+				"        {\n" +
+				"        }\n" +
+				"        public void After() { }\n" +
+				"    }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "N#C", kind: KindType, start: 3, end: 13, headStart: 3, headEnd: 3},
+				{id: "N#C.First()", kind: KindMethod, start: 6, end: 11},
+				{id: "N#C.After()", kind: KindMethod, start: 12, end: 12},
+			},
+			wantPartial: true,
+		},
+		{
+			name: "PreprocessorBranchesInAnEnum",
+			src: "public enum E\n" +
+				"{\n" +
+				"    A,\n" +
+				"#if X\n" +
+				"    B,\n" +
+				"#else\n" +
+				"    C,\n" +
+				"#endif\n" +
+				"    D,\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#E", kind: KindType, start: 1, end: 10, headStart: 1, headEnd: 1},
+				{id: "global#E.A", kind: KindConst, start: 3, end: 3},
+				{id: "global#E.B", kind: KindConst, start: 5, end: 5},
+				{id: "global#E.C", kind: KindConst, start: 7, end: 7},
+				{id: "global#E.D", kind: KindConst, start: 9, end: 9},
+			},
+		},
+		{
+			name: "PreprocessorBranchHoldingOneEnumMemberTheGrammarParses",
+			src: "public enum E\n{\n    A,\n#if X\n    B\n#else\n    C\n#endif\n}\n" +
+				"public class K\n" +
+				"{\n" +
+				"    void M(int x)\n" +
+				"    {\n" +
+				"        if (x == 1) { }\n" +
+				"#if X\n" +
+				"        else if (x == 2) { }\n" +
+				"#endif\n" +
+				"    }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#E", kind: KindType, start: 1, end: 9, headStart: 1, headEnd: 1},
+				{id: "global#E.A", kind: KindConst, start: 3, end: 3},
+				{id: "global#E.B", kind: KindConst, start: 5, end: 5},
+				{id: "global#E.C", kind: KindConst, start: 7, end: 7},
+				{id: "global#K", kind: KindType, start: 10, end: 19, headStart: 10, headEnd: 10},
+				{id: "global#K.M(int)", kind: KindMethod, start: 12, end: 18},
+			},
+		},
+		{
+			name: "PreprocessorBranchesOfEnumMemberNamesSharingOneValue",
+			src:  "public enum E\n{\n    A,\n#if X\n    B\n#else\n    C\n#endif\n    = 4,\n    D,\n}\n",
+			want: []csharpWant{
+				{id: "global#E", kind: KindType, start: 1, end: 11, headStart: 1, headEnd: 1},
+				{id: "global#E.A", kind: KindConst, start: 3, end: 3},
+				{id: "global#E.B", kind: KindConst, start: 5, end: 9},
+				{id: "global#E.D", kind: KindConst, start: 10, end: 10},
+			},
+			wantPartial: true,
+		},
+		{
+			name: "ConditionalRefOnAParameterLeavesTheFilePartial",
+			src:  "public class C\n{\n    void M(\n#if A\n        ref\n#endif\n        int x) { }\n}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 8, headStart: 1, headEnd: 1},
+				{id: "global#C.M(ref int)", kind: KindMethod, start: 3, end: 7},
+			},
+			wantPartial: true,
+		},
+		{
+			name: "LaterDeclaratorInADroppedBranchLeavesTheFilePartial",
+			src:  "public class C\n{\n    int a = 1\n#if A\n        , b\n#else\n        , c\n#endif\n        ;\n}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 10, headStart: 1, headEnd: 1},
+				{id: "global#C.a", kind: KindField, start: 3, end: 9},
+				{id: "global#C.b", kind: KindField, start: 3, end: 9},
+			},
+			wantPartial: true,
+		},
+		{
+			name: "PreprocessorBranchesOfMembersAfterAnAttributeList",
+			src: "public class C\n{\n    [System.Obsolete]\n#if A\n    void M() { }\n" +
+				"#else\n    void M(int x) { }\n#endif\n}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 9, headStart: 1, headEnd: 1},
+				{id: "global#C.M()", kind: KindMethod, start: 3, end: 5},
+				{id: "global#C.M(int)", kind: KindMethod, start: 7, end: 7},
+			},
+		},
+		{
+			name: "PreprocessorBranchesEachEndingTheDeclarationBegunBeforeThem",
+			src: "namespace N\n{\n    public class C\n    {\n        public int M(int x)\n" +
+				"#if A\n        {\n            return 1;\n        }\n" +
+				"#else\n        {\n            return 2;\n        }\n#endif\n" +
+				"        public void After() { }\n    }\n}\n",
+			want: []csharpWant{
+				{id: "N#C", kind: KindType, start: 3, end: 16, headStart: 3, headEnd: 3},
+				{id: "N#C.M(int)", kind: KindMethod, start: 5, end: 9},
+				{id: "N#C.After()", kind: KindMethod, start: 15, end: 15},
+			},
+		},
+		{
+			name: "DirectiveOnALastLineWithoutALineBreak",
+			src:  "#pragma warning disable 618\npublic class C { }\n#pragma warning restore 618",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 2, end: 2, headStart: 2, headEnd: 2},
+			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := extractCSharp(t, tt.src)
+			if got.Partial != tt.wantPartial {
+				t.Errorf("Partial = %t; want %t", got.Partial, tt.wantPartial)
+			}
 			if len(got.Dropped) != 0 {
 				t.Errorf("dropped = %+v; want none", got.Dropped)
 			}
@@ -527,24 +751,6 @@ func TestCSharpStrategy_DroppedIDs(t *testing.T) {
 	}
 	if text := src[dropped.DeclStart:dropped.DeclEnd]; text != "public class Café { }" {
 		t.Errorf("dropped declaration text = %q", text)
-	}
-}
-
-func TestCSharpStrategy_ExtensionBlockLeavesTheFileLossy(t *testing.T) {
-	t.Parallel()
-	src := "namespace N\n" +
-		"{\n" +
-		"    public static class Ext\n" +
-		"    {\n" +
-		"        extension(string s)\n" +
-		"        {\n" +
-		"            public int Len => s.Length;\n" +
-		"        }\n" +
-		"    }\n" +
-		"}\n"
-	got := extractCSharp(t, src)
-	if !got.Partial {
-		t.Errorf("Partial = false; want the linked grammar to report the extension block as a syntax error")
 	}
 }
 

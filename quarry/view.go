@@ -153,11 +153,7 @@ func RenderGlyphsText(a GlyphsAnswer) string {
 		if len(a.Symbols) > 0 {
 			b.WriteString("\n")
 		}
-		for _, path := range a.Incomplete {
-			b.WriteString("[incomplete] ")
-			b.WriteString(path)
-			b.WriteString("\n")
-		}
+		writeIncompleteLines(&b, a.Incomplete)
 	}
 	return b.String()
 }

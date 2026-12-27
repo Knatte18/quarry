@@ -109,7 +109,7 @@ func (o expandOutcome) contributes() bool {
 //
 //   - One alphabet whose answer is not not_found, a NotATypeError included: its answer or error stands.
 //   - Several such alphabets: ambiguous, with their raw match sets as candidates, each carrying its language.
-//   - None: not_found, with Unit found when any alphabet found its unit.
+//   - None: not_found, with Unit found when any alphabet found its unit, and Incomplete holding the files of each.
 //
 // An error from parseTarget, or from expandIn other than a NotATypeError, is returned as this call's own error.
 func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
@@ -147,6 +147,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 			if outcome.answer.Unit == StatusFound {
 				merged.Unit = StatusFound
 			}
+			merged.Incomplete = sortedUnion(merged.Incomplete, outcome.answer.Incomplete)
 		}
 		return merged, nil
 	case 1:
@@ -182,6 +183,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 // A kind gate sits between that function's zero-and-collision rows and its remaining ones, mapping the result onto ExpandAnswer in this order:
 //
 //  1. StatusNotFound: Status is StatusNotFound and Unit is StatusFound when the unit exists, StatusNotFound otherwise.
+//     Incomplete names the unit's files that may hold a declaration the lookup could not see.
 //     It is evaluated before the collision row, so a collision with no match answers not_found with unit found exactly as Resolve does.
 //  2. StatusAmbiguous under a unit collision: Candidates is the match set, with no head and no members.
 //     It is checked before the kind gate, so a *NotATypeError is never returned under a collision.
@@ -236,7 +238,11 @@ func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, err
 		if unitFound {
 			unit = StatusFound
 		}
-		return ExpandAnswer{ID: id, Status: StatusNotFound, Unit: unit}, matches, nil
+		incomplete, err := m.incompleteFiles(g)
+		if err != nil {
+			return ExpandAnswer{}, nil, err
+		}
+		return ExpandAnswer{ID: id, Status: StatusNotFound, Unit: unit, Incomplete: incomplete}, matches, nil
 	}
 	if status == StatusAmbiguous && collision {
 		return ExpandAnswer{ID: id, Status: StatusAmbiguous, Candidates: matches}, matches, nil

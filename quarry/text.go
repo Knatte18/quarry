@@ -506,7 +506,9 @@ func writeCandidateEntry(b *strings.Builder, e RenameCandidateEntry) {
 //     " not_found", then " (unit found)" or " (unit not_found)" only when the unit field is
 //     non-empty — the engine always sets it here, so the guard exists only to keep an external
 //     caller's empty-unit value from emitting a dangling space; for a not_found self glyph the unit
-//     field is always set, so the suffix is always present. On any other status, one line — the
+//     field is always set, so the suffix is always present.
+//     One line per path of r.Incomplete follows, spelled "[incomplete] <path>".
+//     On any other status, one line — the
 //     identifier, a space, the status word, and " (languages <name>, <name>)" when r.Languages is
 //     non-empty — followed by one symbol line per entry, in order: the symbols slice for found and
 //     multipart, the candidates slice for ambiguous.
@@ -570,6 +572,7 @@ func RenderResolveText(r ResolveResult) string {
 				b.WriteString(")")
 			}
 			b.WriteString("\n")
+			writeIncompleteLines(&b, r.Incomplete)
 			break
 		}
 		b.WriteString(r.ID)
@@ -597,6 +600,15 @@ func RenderResolveText(r ResolveResult) string {
 	return b.String()
 }
 
+// writeIncompleteLines writes one line "[incomplete] <path>" to b for each of paths, in order.
+func writeIncompleteLines(b *strings.Builder, paths []string) {
+	for _, path := range paths {
+		b.WriteString("[incomplete] ")
+		b.WriteString(path)
+		b.WriteString("\n")
+	}
+}
+
 // RenderExpandText renders a as the lossless text view of one expand answer. Like RenderText, it
 // cannot fail and returns no error, and the returned string has no trailing whitespace on any line
 // and ends with exactly one "\n". There is no text rendering of a *NotATypeError failure: that case
@@ -606,7 +618,7 @@ func RenderResolveText(r ResolveResult) string {
 // RenderExpandText has five branches:
 //
 //  1. StatusNotFound — one line: the identifier, a space, "not_found", a space, and "(unit found)"
-//     or "(unit not_found)"; nothing follows.
+//     or "(unit not_found)"; then one line "[incomplete] <path>" per path of a.Incomplete.
 //  2. StatusFound — one line: the identifier, a space, "found". a.Head is a pointer field; when it
 //     is nil — a shape the engine never produces for a found answer, spelled for the same
 //     external-caller reason as the resolve renderer's own nil-pointer guards — line 1 is emitted
@@ -636,6 +648,7 @@ func RenderExpandText(a ExpandAnswer) string {
 			b.WriteString(" (unit not_found)")
 		}
 		b.WriteString("\n")
+		writeIncompleteLines(&b, a.Incomplete)
 	case StatusFound:
 		b.WriteString(a.ID)
 		b.WriteString(" found\n")

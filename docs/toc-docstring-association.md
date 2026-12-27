@@ -29,6 +29,7 @@ Rust's are those of `tree-sitter-rust` v0.24.2, pinned by the strategy's fixture
 - **Docstring association:** a Go doc comment is a contiguous run of `comment` prev-siblings of the
   declaration, stopped at the first non-comment sibling or the first blank line — detected as the
   previous comment's last line not being immediately followed by the current node's first line.
+  A comment with code before it on its own line stops the run too, since it belongs to that code.
   This is `CommentBlockAbove`, walked upward from the declaration.
   For the grouped `type ( ... )` form, the grammar makes each spec's own doc comment a comment child of
   the `type_declaration` itself, interleaved with the spec siblings, so the identical prev-sibling walk
@@ -177,7 +178,8 @@ Rust's are those of `tree-sitter-rust` v0.24.2, pinned by the strategy's fixture
   A class member's decorators are siblings before it in the body, so the first of them opens the member's span.
 - **Docstring association:** a `/** */` comment that is the `comment` prev-sibling of the declaration's statement, its first decorator or the member itself,
   and ends on the line before it or on its first line, is its doc, with the comment delimiters stripped.
-  A plain `/* */` or `//` comment is not a doc.
+  A plain `/* */` or `//` comment is not a doc,
+  and neither is a `/** */` comment that trails code on the line before the declaration.
   It sits above `export`, `declare` and a decorator, not between them and the declaration.
   The doc moves the symbol's `start` up to the comment.
   A later declarator of a statement with several takes no doc.

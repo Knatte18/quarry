@@ -6,6 +6,7 @@
 package engine
 
 import (
+	"bytes"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -62,6 +63,7 @@ func SigEnd(decl *ts.Node, body *ts.Node) int {
 // prev.EndPosition().Row+1 != cur.StartPosition().Row, i.e. prev's last line is not immediately
 // followed by cur's first line. It returns the topmost comment node of the resulting block and the
 // raw source of its lines joined with "\n", or (nil, "") when n has no adjacent comment at all.
+// A comment that has code before it on its own line belongs to that code, so the walk stops there too.
 //
 // The walk starts at n itself, so the very first adjacency check is between n and its immediate
 // PrevSibling: a comment separated from n by a blank line never enters the block, which is what
@@ -80,7 +82,7 @@ func CommentBlockAbove(n *ts.Node, src []byte) (first *ts.Node, raw string) {
 		if prev == nil || prev.Kind() != "comment" {
 			break
 		}
-		if prev.EndPosition().Row+1 != cur.StartPosition().Row {
+		if prev.EndPosition().Row+1 != cur.StartPosition().Row || trailsCode(prev, src) {
 			break
 		}
 		comments = append(comments, prev)
@@ -98,6 +100,21 @@ func CommentBlockAbove(n *ts.Node, src []byte) (first *ts.Node, raw string) {
 		lines[i] = NodeText(c, src)
 	}
 	return comments[0], strings.Join(lines, "\n")
+}
+
+// trailsCode reports whether anything but comments stands before comment on the line it starts on.
+func trailsCode(comment *ts.Node, src []byte) bool {
+	first := comment
+	for {
+		prev := first.PrevSibling()
+		if prev == nil || prev.Kind() != "comment" || prev.EndPosition().Row != first.StartPosition().Row {
+			break
+		}
+		first = prev
+	}
+	lineStart := bytes.LastIndexByte(src[:first.StartByte()], '\n') + 1
+	before := bytes.TrimPrefix(src[lineStart:first.StartByte()], []byte("\ufeff"))
+	return len(bytes.TrimSpace(before)) > 0
 }
 
 // CommentBlock is one group of contiguous leading comment children of a root node, as grouped by

@@ -219,7 +219,8 @@ type FileEntry struct {
 	// Lossy is true when the parse tree reported a syntax error that may leave the result incomplete;
 	// a Go, TypeScript or Rust error lying wholly inside an intact function body leaves it complete.
 	// It carries what V1's Partial field carried; the rename frees the word "partial" for C#'s own
-	// meaning. Lossy and Error are never both set.
+	// meaning. A C# file is also lossy when a conditional branch left out of the parse may declare another name.
+	// Lossy and Error are never both set.
 	Lossy bool `json:"lossy,omitempty"`
 	// Error is set only when this file could not be read or parsed at all — an unreadable file or
 	// invalid UTF-8 — and is mutually exclusive with Lossy.
@@ -261,6 +262,11 @@ type ResolveResult struct {
 	// directories", so which of the two this key promotes from is decided where the flag is read, not
 	// here.
 	Unit Status `json:"unit,omitempty"`
+	// Incomplete is set only on a member glyph's not_found with Unit found, never on a self glyph's answer.
+	// It holds the sorted repository-relative paths of the unit's files that could not be read or parsed whole.
+	// Any of them may declare the target.
+	// When Unit is found and a member glyph's answer lacks it, no file known to belong to the unit was read in part.
+	Incomplete []string `json:"incomplete,omitempty"`
 	// Symbols carries the matches for found (exactly one) and for multipart (every declaration).
 	Symbols []Symbol `json:"symbols,omitempty"`
 	// Candidates carries the matches for ambiguous. The separate key is the signal that nothing was
@@ -317,6 +323,8 @@ type ExpandAnswer struct {
 	// Unit is set only on a not_found, and carries only StatusFound or StatusNotFound, exactly as
 	// ResolveResult.Unit does.
 	Unit Status `json:"unit,omitempty"`
+	// Incomplete names the unit's files not read whole, exactly as ResolveResult.Incomplete does.
+	Incomplete []string `json:"incomplete,omitempty"`
 	// Head is the type's own symbol entry, with Start and End substituted from HeadStart and
 	// HeadEnd, present only for found. It is a pointer so an absent answer is dropped by omitempty; a
 	// non-pointer struct would always marshal.

@@ -149,7 +149,7 @@ type typeScriptDeclaration struct {
 // overload signatures with at most one implementation, a get and a set accessor,
 // several declarations of one interface, namespace or enum,
 // one class with interfaces and namespaces, a function's overloads or an enum with namespaces,
-// one interface or type alias with namespaces, and one declarator beside one type alias or interfaces.
+// one interface or type alias with namespaces, and one declarator or function beside one type alias or interfaces.
 // Members merge as overloads, as accessors, as property signatures in several parts of a merged interface,
 // or as one member of a class beside one member of the interfaces merged with it.
 // A member merges only when its owner is declared once or its owner's declarations merge too.
@@ -258,7 +258,9 @@ func typeScriptStatementsMerge(parts []typeScriptPart) bool {
 	case c[typeScriptClass] == 1:
 		return c.only(typeScriptClass, typeScriptInterface, typeScriptNamespace)
 	case c[typeScriptFunctionSignature]+c[typeScriptFunction] > 0:
-		return c[typeScriptFunction] <= 1 && c.only(typeScriptFunctionSignature, typeScriptFunction, typeScriptNamespace)
+		oneType := c[typeScriptAlias] == 0 || c[typeScriptAlias] == 1 && c[typeScriptInterface] == 0
+		return c[typeScriptFunction] <= 1 && oneType &&
+			c.only(typeScriptFunctionSignature, typeScriptFunction, typeScriptNamespace, typeScriptAlias, typeScriptInterface)
 	case c[typeScriptEnum] > 0:
 		return c.only(typeScriptEnum, typeScriptNamespace)
 	case c[typeScriptDeclarator] == 1:
@@ -755,10 +757,14 @@ var typeScriptFunctionBodies = functionBodies{
 }
 
 // typeScriptDocComment returns the /** */ comment directly above anchor, ending on the line before it or on its own first line.
+// A comment on an earlier line that has code before it belongs to that code.
 // It returns nil when anchor has none.
 func typeScriptDocComment(anchor *ts.Node, src []byte) *ts.Node {
 	prev := anchor.PrevSibling()
 	if prev == nil || prev.Kind() != "comment" || anchor.StartPosition().Row > prev.EndPosition().Row+1 {
+		return nil
+	}
+	if anchor.StartPosition().Row > prev.EndPosition().Row && trailsCode(prev, src) {
 		return nil
 	}
 	text := NodeText(prev, src)

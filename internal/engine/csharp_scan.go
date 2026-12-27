@@ -7,7 +7,9 @@ package engine
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
@@ -29,6 +31,11 @@ type csharpScan struct {
 	declared map[string]struct{}
 	// dirFiles holds, per unit, the base names of the files with a symbol in it, keyed by their repository-relative directory.
 	dirFiles map[string]map[string][]string
+	// incomplete holds, per unit, the sorted paths of the files that may hold a declaration symbols lacks.
+	// A file whose namespace was read counts toward the units it declares in and every namespace it declares.
+	// Any other counts toward every unit the .cs files beside it declare in, since nothing in it names its own.
+	// Such a file could not be parsed, or is lossy with no namespace read.
+	incomplete map[string][]string
 }
 
 // declares reports whether some file declares unit.
@@ -43,17 +50,44 @@ func (s *csharpScan) declares(unit string) bool {
 // ig must carry the root's own patterns and nothing below them, as newUnitMemo's does.
 func (r *Repo) scanCSharp(ig *ignoreSet, m *fileMemo) (*csharpScan, error) {
 	scan := &csharpScan{
-		symbols:  make(map[string][]Symbol),
-		declared: make(map[string]struct{}),
-		dirFiles: make(map[string]map[string][]string),
+		symbols:    make(map[string][]Symbol),
+		declared:   make(map[string]struct{}),
+		dirFiles:   make(map[string]map[string][]string),
+		incomplete: make(map[string][]string),
 	}
+	unitsByDir := make(map[string][]string)
+	unreadByDir := make(map[string][]string)
 	err := r.visitTreeFiles(".", ig, func(dirRel, base string) {
-		if lang, ok := LanguageForExtension(filepath.Ext(base)); ok && lang == "csharp" {
-			scan.add(dirRel, base, m.record(dirRel, base, true))
+		if lang, ok := LanguageForExtension(filepath.Ext(base)); !ok || lang != "csharp" {
+			return
+		}
+		rec := m.record(dirRel, base, true)
+		scan.add(dirRel, base, rec)
+		namespaceLost := rec.lossy && len(rec.namespaces) == 0
+		if rec.err != "" || namespaceLost {
+			unreadByDir[dirRel] = append(unreadByDir[dirRel], joinRel(dirRel, base))
+		}
+		if rec.err != "" {
+			return
+		}
+		units := csharpFileUnits(rec)
+		unitsByDir[dirRel] = sortedUnion(unitsByDir[dirRel], units)
+		if rec.lossy && !namespaceLost {
+			for _, unit := range sortedUnion(units, rec.namespaces) {
+				scan.incomplete[unit] = append(scan.incomplete[unit], joinRel(dirRel, base))
+			}
 		}
 	})
 	if err != nil {
 		return nil, err
+	}
+	for dirRel, unread := range unreadByDir {
+		for _, unit := range unitsByDir[dirRel] {
+			scan.incomplete[unit] = append(scan.incomplete[unit], unread...)
+		}
+	}
+	for _, files := range scan.incomplete {
+		sort.Strings(files)
 	}
 	for _, symbols := range scan.symbols {
 		sort.SliceStable(symbols, func(i, j int) bool {
@@ -64,6 +98,26 @@ func (r *Repo) scanCSharp(ig *ignoreSet, m *fileMemo) (*csharpScan, error) {
 		})
 	}
 	return scan, nil
+}
+
+// csharpFileUnits returns, in order, the units the parsed file rec declares in.
+// They are the unit of each symbol and each innermost namespace.
+// A file with no namespace declares in the global one.
+func csharpFileUnits(rec *fileRecord) []string {
+	var units []string
+	for _, sym := range rec.symbols {
+		units = append(units, sym.Glyph.Unit)
+	}
+	for _, namespace := range rec.namespaces {
+		if !slices.ContainsFunc(rec.namespaces, func(other string) bool { return strings.HasPrefix(other, namespace+".") }) {
+			units = append(units, namespace)
+		}
+	}
+	if len(rec.namespaces) == 0 {
+		units = append(units, csharpGlobalUnit)
+	}
+	slices.Sort(units)
+	return slices.Compact(units)
 }
 
 // add records the file base inside dirRel, as read into rec.

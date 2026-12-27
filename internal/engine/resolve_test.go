@@ -488,6 +488,64 @@ func TestResolve_AmbiguousBuildTags(t *testing.T) {
 	}
 }
 
+func TestNotFound_NamesTheUnitsIncompleteFiles(t *testing.T) {
+	t.Parallel()
+	const unread = "\xff\n"
+	r := openScratchRepo(t, "not-found-incomplete", map[string]string{
+		"pkg/half.go":        "package pkg\n\nfunc Before() {}\n\nfunc Half( {\n\nfunc After() {}\n",
+		"pkg/unread.go":      unread,
+		"pkg/unread_test.go": unread,
+		"pkg/whole.go":       "package pkg\n\nfunc Whole() {}\n",
+		"whole/whole.go":     "package whole\n\nfunc Whole() {}\n",
+		"cs/half.cs":         "namespace A.Ns\n{\n    class C\n    {\n        void Half( {\n",
+		"cs/lossy.cs":        "namespace A.Ns;\nclass Cafe\u0301 { }\n",
+		"cs/unread.cs":       unread,
+		"cs/whole.cs":        "namespace A.Ns;\nclass Whole { }\n",
+		"other/whole.cs":     "namespace A.Other;\nclass Whole { }\n",
+		"src/app.py":         "def half(:\n    pass\n",
+		"src/a.ts":           "export function half( {\n",
+		"src/a.rs":           "fn half( {\n",
+		"src/unread.rs":      unread,
+	})
+
+	tests := []struct {
+		target string
+		unit   Status
+		want   []string
+	}{
+		{"pkg#After", StatusFound, []string{"pkg/half.go", "pkg/unread.go", "pkg/unread_test.go"}},
+		{"pkg_test#Missing", StatusFound, []string{"pkg/unread_test.go"}},
+		{"whole#Missing", StatusFound, nil},
+		{"A.Ns#Missing", StatusFound, []string{"cs/half.cs", "cs/lossy.cs", "cs/unread.cs"}},
+		{"A.Other#Missing", StatusFound, nil},
+		{"A#Missing", StatusFound, []string{"cs/lossy.cs"}},
+		{"app#Missing", StatusFound, []string{"src/app.py"}},
+		{"src/a.ts#Missing", StatusFound, []string{"src/a.ts"}},
+		{"src/a.rs#Missing", StatusFound, []string{"src/a.rs"}},
+		{"src/unread.rs#Missing", StatusFound, []string{"src/unread.rs"}},
+		{"nowhere#Missing", StatusNotFound, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.target, func(t *testing.T) {
+			t.Parallel()
+			res := resolveOne(t, r, tt.target)
+			if res.Status != StatusNotFound || res.Unit != tt.unit || !reflect.DeepEqual(res.Incomplete, tt.want) {
+				t.Errorf("Resolve(%q) = %+v; want not_found, unit %s and incomplete %v", tt.target, res, tt.unit, tt.want)
+			}
+			if _, emitted := marshalToMap(t, res)["incomplete"]; emitted != (tt.want != nil) {
+				t.Errorf("Resolve(%q) emits the key incomplete: %t; want %t", tt.target, emitted, tt.want != nil)
+			}
+			expanded, err := r.Expand(tt.target)
+			if err != nil {
+				t.Fatalf("Expand(%q) returned error: %v", tt.target, err)
+			}
+			if expanded.Status != StatusNotFound || expanded.Unit != tt.unit || !reflect.DeepEqual(expanded.Incomplete, tt.want) {
+				t.Errorf("Expand(%q) = %+v; want not_found, unit %s and incomplete %v", tt.target, expanded, tt.unit, tt.want)
+			}
+		})
+	}
+}
+
 // TestResolve_NotFoundBothWays asserts the two dispositions a not_found result can carry — unit:
 // found when the directory exists and only the member is missing, unit: not_found when the unit
 // directory does not exist at all — and marshals one of each to pin the emitted JSON spelling, plus

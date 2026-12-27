@@ -101,7 +101,8 @@ one answer, one exit code); the facade keeps the engine's multi-target `Resolve(
 A bare path is rejected pre-resolution with a message naming the fix — append the trailing `#`;
 that trailing `#` is how a whole file is a plan target. A `not_found` says whether the *unit*
 exists (`unit: found|not_found`) — a Create card needs the first, a typo produces the second.
-Negative answers render the payload (`unit`, `candidates`, `reason`) with exit 1; the error
+With `unit: found` a member glyph's answer lists in `incomplete` the unit's files that were not read whole, any of which may hold the name.
+Negative answers render the payload (`unit`, `incomplete`, `candidates`, `reason`) with exit 1; the error
 envelope is only for usage/internal errors with no payload.
 
 **`expand <glyph>`** — the type's head plus every member with location, sorted by file and

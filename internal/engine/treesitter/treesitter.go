@@ -80,6 +80,14 @@ func Languages() []string {
 // A call whose operand is a type only new's own rule parses, such as `[]int` or `*map[string]int`, keeps new.
 // Every byte offset in the tree still matches src, so fn reads all text from src.
 //
+// The grammar named "csharp" cannot parse a preprocessor block that splits a declaration or a statement.
+// When src does not parse whole, fn therefore gets the tree of a copy whose offsets still match src.
+// In the copy, spaces replace such a block's directives and every branch but the first.
+// A block between whole enum members loses its directives alone, as does one of whole members after an attribute list.
+// One whose branches each hold a single enum member with no comma stays as it is.
+// Spaces replace a directive on a last line without a line break too.
+// The parse then also counts as partial when a branch left out may declare something the first does not.
+//
 // An unknown lang returns a plain, unwrapped error naming lang and the wired set.
 func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) error) error {
 	newLanguage, ok := grammars[lang]
@@ -116,5 +124,19 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	defer tree.Close()
 
 	root := tree.RootNode()
-	return fn(root, root.HasError())
+	if lang != "csharp" || !root.HasError() {
+		return fn(root, root.HasError())
+	}
+	rewritten, lost := rewriteCSharpDirectives(src)
+	if rewritten == nil {
+		return fn(root, true)
+	}
+	rewrittenTree := parser.Parse(rewritten, nil)
+	if rewrittenTree == nil {
+		return fmt.Errorf("treesitter: parse produced no tree for language %q", lang)
+	}
+	defer rewrittenTree.Close()
+
+	root = rewrittenTree.RootNode()
+	return fn(root, lost || root.HasError())
 }

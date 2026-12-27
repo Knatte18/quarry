@@ -210,10 +210,11 @@ func assertSymbolRoundTrip(t *testing.T, r *Repo) []roundTripSymbol {
 		case glyph.TypeScript, glyph.Rust:
 			lookupSyms = fileUnitSymbols(unit, files)
 		default:
-			var err error
-			if lookupSyms, err = r.symbolsOfUnit(unit, ig, files); err != nil {
+			extracted, err := r.symbolsOfUnit(unit, ig, files)
+			if err != nil {
 				t.Fatalf("symbolsOfUnit(%q) failed: %v", unit, err)
 			}
+			lookupSyms = extracted.symbols
 		}
 
 		wantByID := make(map[string][]spanTuple)
