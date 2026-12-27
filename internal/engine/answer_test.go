@@ -335,7 +335,9 @@ func TestAnswerLossy_GoNewExpressionFixtureStaysWhole(t *testing.T) {
 		{"InsideFunctionBodies", "body.go", []string{
 			unit + "#Hub", unit + "#Settings", unit + "#Limit", unit + "#Hub.Doubled", unit + "#Fallback", unit + "#Cases", unit + "#After",
 		}},
-		{"PackageLevelInitializers", "toplevel.go", []string{unit + "#Start", unit + "#Names", unit + "#Counts"}},
+		{"PackageLevelInitializers", "toplevel.go", []string{
+			unit + "#Start", unit + "#Names", unit + "#Counts", unit + "#SizesPointer", unit + "#CountsPointer", unit + "#HookPointer",
+		}},
 		{"ParseErrorInsideFunctionBody", "bodyerror.go", []string{unit + "#Broken", unit + "#Whole"}},
 	}
 	for _, tt := range tests {
