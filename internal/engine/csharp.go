@@ -9,6 +9,7 @@ import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/Knatte18/quarry/glyph"
+	"github.com/Knatte18/quarry/internal/engine/treesitter"
 )
 
 // csharpGeneratedMarker is the text a C# file's leading comment carries when a tool generated the file.
@@ -83,7 +84,11 @@ func (w *csharpWalker) walkScope(parent *ts.Node, namespace string, owners []str
 			namespace = w.walkScope(child, namespace, owners)
 		case "class_declaration", "struct_declaration", "interface_declaration",
 			"record_declaration", "record_struct_declaration", "enum_declaration", "delegate_declaration":
-			w.walkType(child, namespace, owners)
+			if w.isExtensionBlock(child) {
+				w.walkExtensionBlock(child, namespace, owners)
+			} else {
+				w.walkType(child, namespace, owners)
+			}
 		default:
 			if len(owners) > 0 {
 				w.walkMember(child, namespace, owners)
@@ -93,13 +98,53 @@ func (w *csharpWalker) walkScope(parent *ts.Node, namespace string, owners []str
 	return namespace
 }
 
+// csharpExtensionKeyword opens a C# 14 extension block, and an extension block's component in an owner chain.
+const csharpExtensionKeyword = "extension"
+
+// isExtensionBlock reports whether decl, a type declaration of the tree, is an extension block in the source.
+func (w *csharpWalker) isExtensionBlock(decl *ts.Node) bool {
+	// The parsed copy of the source opens an extension block as a class.
+	keyword := csharpChildOfKind(decl, "class")
+	return keyword != nil && strings.HasPrefix(string(w.src[keyword.StartByte():decl.EndByte()]), csharpExtensionKeyword)
+}
+
+// walkExtensionBlock mints the symbols of an extension block's members and none of its own.
+// Their owner chain is owners followed by the block's receiver, such as "extension(string)" or "extension<>(List<T>)".
+func (w *csharpWalker) walkExtensionBlock(decl *ts.Node, namespace string, owners []string) {
+	body := decl.ChildByFieldName("body")
+	if body == nil {
+		return
+	}
+	var receiver []string
+	if list := csharpChildOfKind(decl, "parameter_list"); list != nil {
+		receiver = w.csharpParams(list)
+	} else {
+		receiver = []string{glyph.CanonicalCSharpType(w.unnamedReceiver(decl, body))}
+	}
+	block := csharpExtensionKeyword + csharpArity(csharpTypeParameters(decl)) + "(" + strings.Join(receiver, ",") + ")"
+	w.walkScope(body, namespace, append(append([]string(nil), owners...), block))
+}
+
+// unnamedReceiver returns a nameless extension receiver's type, without comments and attributes.
+func (w *csharpWalker) unnamedReceiver(decl, body *ts.Node) string {
+	from := decl.ChildByFieldName("name").EndByte()
+	if typeParameters := csharpTypeParameters(decl); typeParameters != nil {
+		from = typeParameters.EndByte()
+	}
+	return treesitter.CSharpReceiverType(w.src[from:body.StartByte()])
+}
+
+// csharpTypeParameters returns the type parameter list of a type declaration, or nil when it has none.
+func csharpTypeParameters(decl *ts.Node) *ts.Node {
+	if list := decl.ChildByFieldName("type_parameters"); list != nil {
+		return list
+	}
+	return csharpChildOfKind(decl, "type_parameter_list")
+}
+
 // walkType mints the symbol of a type declaration and the symbols of its members.
 func (w *csharpWalker) walkType(decl *ts.Node, namespace string, owners []string) {
-	typeParameters := decl.ChildByFieldName("type_parameters")
-	if typeParameters == nil {
-		typeParameters = csharpChildOfKind(decl, "type_parameter_list")
-	}
-	name := w.csharpIdentifier(decl.ChildByFieldName("name")) + csharpArity(typeParameters)
+	name := w.csharpIdentifier(decl.ChildByFieldName("name")) + csharpArity(csharpTypeParameters(decl))
 	body := decl.ChildByFieldName("body")
 	w.mint(csharpDecl{
 		kind: KindType, unit: namespace, owner: owners, name: name,
@@ -239,7 +284,7 @@ func (w *csharpWalker) walkMember(decl *ts.Node, namespace string, owners []stri
 		})
 	case "constructor_declaration":
 		name := w.csharpIdentifier(decl.ChildByFieldName("name"))
-		// A constructor is named like its type; the grammar reads a C# 14 extension block as a constructor named "extension".
+		// A constructor is named like its type; the grammar also reads a method with no return type as a constructor.
 		if enclosing, _, _ := strings.Cut(owners[len(owners)-1], "<"); name != enclosing {
 			return
 		}
@@ -250,6 +295,7 @@ func (w *csharpWalker) walkMember(decl *ts.Node, namespace string, owners []stri
 			kind: KindConstructor, unit: namespace, owner: owners, name: name,
 			params: w.csharpParams(decl.ChildByFieldName("parameters")),
 			node:   decl, body: decl.ChildByFieldName("body"), docNode: decl,
+			partial: csharpHasModifier(decl, "partial", w.src),
 		})
 	case "operator_declaration":
 		name := "operator "
@@ -274,18 +320,21 @@ func (w *csharpWalker) walkMember(decl *ts.Node, namespace string, owners []stri
 			kind: KindIndexer, unit: namespace, owner: owner, name: "this",
 			params: w.csharpParams(decl.ChildByFieldName("parameters")),
 			node:   decl, body: csharpPropertyBody(decl), docNode: decl,
+			partial: csharpHasModifier(decl, "partial", w.src),
 		})
 	case "property_declaration":
 		owner, name := w.csharpQualifiedMember(decl, owners)
 		w.mint(csharpDecl{
 			kind: KindProperty, unit: namespace, owner: owner, name: name,
 			node: decl, body: csharpPropertyBody(decl), docNode: decl,
+			partial: csharpHasModifier(decl, "partial", w.src),
 		})
 	case "event_declaration":
 		owner, name := w.csharpQualifiedMember(decl, owners)
 		w.mint(csharpDecl{
 			kind: KindEvent, unit: namespace, owner: owner, name: name,
 			node: decl, body: decl.ChildByFieldName("accessors"), docNode: decl,
+			partial: csharpHasModifier(decl, "partial", w.src),
 		})
 	case "event_field_declaration":
 		for _, declarator := range csharpDeclarators(decl) {
@@ -293,6 +342,7 @@ func (w *csharpWalker) walkMember(decl *ts.Node, namespace string, owners []stri
 				kind: KindEvent, unit: namespace, owner: owners,
 				name: w.csharpIdentifier(declarator.ChildByFieldName("name")),
 				node: decl, docNode: decl,
+				partial: csharpHasModifier(decl, "partial", w.src),
 			})
 		}
 	case "field_declaration":

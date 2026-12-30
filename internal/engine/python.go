@@ -1,13 +1,12 @@
 // python.go implements the Python Strategy and the Python header, generated-file and test-file rules.
 // The strategy extracts classes and defs through class bodies, def bodies and compound-statement blocks.
-// It leaves overload stubs out and marks property accessors as parts of their property.
+// It marks a def and its overload stubs as parts of one symbol, and a property and its accessors too.
 // It registers itself under the canonical language name "python" from this file's own init.
 
 package engine
 
 import (
-	"errors"
-	"fmt"
+	"bytes"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -17,9 +16,6 @@ import (
 
 // pythonPackageInit is the base name of the file that makes a directory a Python package.
 const pythonPackageInit = "__init__.py"
-
-// errPythonStubOnly is the error of a dropped Python name with overload stubs and no implementation in its scope.
-var errPythonStubOnly = errors.New("engine: overload stubs with no implementation in their scope get no glyph")
 
 // pythonStrategy implements Strategy for Python source parsed by the linked tree-sitter-python grammar.
 type pythonStrategy struct{}
@@ -36,6 +32,7 @@ func (pythonStrategy) Language() string {
 // pythonWalker accumulates the symbols and dropped ids of one Symbols call.
 type pythonWalker struct {
 	unit    string
+	root    *ts.Node
 	src     []byte
 	symbols []Symbol
 	dropped []DroppedSymbol
@@ -48,16 +45,17 @@ type pythonWalker struct {
 // A def inside an if in a class body is therefore a method.
 // Assignments, lambdas, comprehensions and type statements are never glyphed.
 //
-// A def decorated @overload, or with a dotted decorator ending in ".overload", is a stub and gets no glyph.
-// A name's implementation is a def of that name in its scope that is no stub.
-// A name with stubs and no implementation is reported once in the dropped list with errPythonStubOnly.
-// A def named N decorated @N.<attr>, such as @N.setter, after a declaration of N in its scope is marked Part.
-// Both rules read the decorator's spelling only, so a user decorator named overload hides its def too.
+// A def decorated @overload, or with a dotted decorator ending in ".overload", is a stub.
+// A def whose name only stubs declare before it in its scope is marked Part, whether it is a stub or the implementation.
+// A def named N decorated @N.<attr>, such as @N.setter, after a declaration of N in its scope is marked Part too.
+// Both rules read the decorator's spelling only, so a user decorator named overload makes a stub too.
+//
+// A span opens at the comment lines directly above the first decorator, or above the def or class when it has none.
 //
 // An id that fails glyph.Parse is left out of the symbol slice and reported in the dropped list.
 // With unit "" every id fails.
 func (pythonStrategy) Symbols(unit string, root *ts.Node, src []byte) ([]Symbol, []DroppedSymbol) {
-	w := &pythonWalker{unit: unit, src: src, symbols: make([]Symbol, 0)}
+	w := &pythonWalker{unit: unit, root: root, src: src, symbols: make([]Symbol, 0)}
 	w.walkScope(root, nil, false)
 	return w.symbols, w.dropped
 }
@@ -76,29 +74,18 @@ type pythonDeclaration struct {
 // walkScope mints the declarations of the scope whose body is n, in source order.
 // It walks each one's body as the scope that declaration opens.
 // owners is the scope's owner chain, and inClass reports that the scope is a class body.
-// A stub is never minted, and its body is never walked.
 func (w *pythonWalker) walkScope(n *ts.Node, owners []string, inClass bool) {
 	var declarations []pythonDeclaration
 	w.collectScope(n, &declarations)
 
+	declared := make(map[string]bool)
+	// implemented holds the names a declaration that is no stub has declared.
 	implemented := make(map[string]bool)
 	for _, d := range declarations {
-		if !d.stub && d.definition.Kind() == "function_definition" {
-			implemented[d.name] = true
-		}
-	}
-	declared := make(map[string]bool)
-	reported := make(map[string]bool)
-	for _, d := range declarations {
-		if d.stub {
-			if !implemented[d.name] && !reported[d.name] {
-				reported[d.name] = true
-				w.dropStubOnly(d, owners)
-			}
-			continue
-		}
-		part := d.accessorOf == d.name && declared[d.name]
+		overload := d.definition.Kind() == "function_definition" && !implemented[d.name]
+		part := declared[d.name] && (overload || d.accessorOf == d.name)
 		declared[d.name] = true
+		implemented[d.name] = implemented[d.name] || !d.stub
 		w.declare(d, owners, inClass, part)
 	}
 }
@@ -185,16 +172,28 @@ func (w *pythonWalker) glyphOf(owners []string, name string) glyph.Glyph {
 	return g
 }
 
-// dropStubOnly reports the stub d, the first of a name with no implementation, in the dropped list.
-// Its error is errPythonStubOnly, which also wraps the parse error when its id does not parse.
-func (w *pythonWalker) dropStubOnly(d pythonDeclaration, owners []string) {
-	id := w.glyphOf(owners, d.name).String()
-	declStart, _, declEnd := goDeclOffsets(d.span, d.definition.ChildByFieldName("body"))
-	err := errPythonStubOnly
-	if _, parseErr := glyph.Parse(glyph.Python, id); parseErr != nil {
-		err = fmt.Errorf("%w: %w", errPythonStubOnly, parseErr)
+// spanStart returns the first of the comment lines directly above span, or span's own first line when there is none.
+// A comment line indented deeper than span belongs to the body before it, and a shebang belongs to the file.
+func (w *pythonWalker) spanStart(span *ts.Node) int {
+	line, _ := Line(span)
+	column := int(span.StartPosition().Column)
+	lineStart := bytes.LastIndexByte(w.src[:span.StartByte()], '\n') + 1
+	for lineStart > 0 {
+		above := bytes.LastIndexByte(w.src[:lineStart-1], '\n') + 1
+		text := w.src[above:lineStart]
+		indent := len(text) - len(bytes.TrimLeft(text, " \t"))
+		if indent > column || text[indent] != '#' || above == 0 && bytes.HasPrefix(text, []byte("#!")) {
+			break
+		}
+		// A line of a multi-line string may open with "#" too.
+		start := uint(above + indent)
+		if node := w.root.DescendantForByteRange(start, start+1); node == nil || node.Kind() != "comment" {
+			break
+		}
+		lineStart = above
+		line--
 	}
-	w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
+	return line
 }
 
 // mint builds the Symbol for d, or records it as dropped when its id does not parse.
@@ -209,7 +208,8 @@ func (w *pythonWalker) mint(kind Kind, d pythonDeclaration, body *ts.Node, owner
 	}
 
 	signature, sigEnd := pythonHead(definition, body, w.src)
-	start, end := Line(span)
+	start := w.spanStart(span)
+	_, end := Line(span)
 	sym := Symbol{
 		Glyph:     g,
 		ID:        id,

@@ -442,6 +442,14 @@ var docsAccept = []acceptCase{
 			Owner: []string{"Renderer", "System", "IDisposable"}, Name: "Dispose", Params: []string{},
 		},
 	},
+	{
+		name: "§3 C# extension block member", section: "3",
+		input: "Loomyard.Engine.Layout#Ext.extension<>(List<T>).Count()",
+		want: Glyph{
+			Lang: CSharp, Unit: "Loomyard.Engine.Layout",
+			Owner: []string{"Ext", "extension<>(List<T>)"}, Name: "Count", Params: []string{},
+		},
+	},
 
 	// §5 — resolution: a self glyph is well-formed input, exactly like a member glyph.
 	{

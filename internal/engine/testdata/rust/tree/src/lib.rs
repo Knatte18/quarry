@@ -197,3 +197,25 @@ impl Prev {
     #[inline]
     /** Beside. */ pub fn beside(&self) {}
 }
+
+#[cfg(test)] // unit tests
+mod tests {}
+
+#[inline]
+// Plain.
+pub fn remarked() {}
+
+#[inline]
+
+pub fn spaced() {}
+
+// Above the doc comment.
+/// Documented.
+// Plain.
+pub fn documented() {}
+
+// Plain only.
+pub fn plain() {}
+
+pub struct Tail; // Trails the item.
+pub fn last() {}

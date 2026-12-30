@@ -410,15 +410,29 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 			},
 		},
 		{
-			name: "PartialTypeAndMethod",
+			name: "PartialTypeAndMembers",
 			src: "namespace N\n" +
 				"{\n" +
 				"    public partial class P { partial void M(); public void K() { } }\n" +
+				"    partial class Q\n" +
+				"    {\n" +
+				"        public partial string Name { get; }\n" +
+				"        public partial int this[int i] { get; }\n" +
+				"        public partial event Action Changed;\n" +
+				"        public partial event Action Changed { add { } remove { } }\n" +
+				"        public partial Q();\n" +
+				"    }\n" +
 				"}\n",
 			want: []csharpWant{
 				{id: "N#P", kind: KindType, start: 3, end: 3, headStart: 3, headEnd: 3, partial: true},
 				{id: "N#P.M()", kind: KindMethod, start: 3, end: 3, partial: true},
 				{id: "N#P.K()", kind: KindMethod, start: 3, end: 3},
+				{id: "N#Q", kind: KindType, start: 4, end: 11, headStart: 4, headEnd: 4, partial: true},
+				{id: "N#Q.Name", kind: KindProperty, start: 6, end: 6, partial: true},
+				{id: "N#Q.this[int]", kind: KindIndexer, start: 7, end: 7, partial: true},
+				{id: "N#Q.Changed", kind: KindEvent, start: 8, end: 8, partial: true},
+				{id: "N#Q.Changed", kind: KindEvent, start: 9, end: 9, partial: true},
+				{id: "N#Q.Q()", kind: KindConstructor, start: 10, end: 10, partial: true},
 			},
 		},
 		{
@@ -493,7 +507,7 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 			wantPartial: true,
 		},
 		{
-			name: "ExtensionBlockMembersAreNotGlyphed",
+			name: "ExtensionBlockMembersAreOwnedByTheirReceiver",
 			src: "namespace N\n" +
 				"{\n" +
 				"    public static class Ext\n" +
@@ -501,13 +515,67 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"        extension(string s)\n" +
 				"        {\n" +
 				"            public int Len => s.Length;\n" +
+				"            public int Count() => s.Length;\n" +
 				"        }\n" +
+				"        extension<T>(System.Collections.Generic.List<T> list) where T : class\n" +
+				"        {\n" +
+				"            public bool Empty => list.Count == 0;\n" +
+				"        }\n" +
+				"        extension(ref System.Int32) { public static int Zero => 0; }\n" +
+				"        public static void After() { }\n" +
 				"    }\n" +
 				"}\n",
 			want: []csharpWant{
-				{id: "N#Ext", kind: KindType, start: 3, end: 9, headStart: 3, headEnd: 3},
+				{id: "N#Ext", kind: KindType, start: 3, end: 16, headStart: 3, headEnd: 3},
+				{id: "N#Ext.extension(string).Len", kind: KindProperty, start: 7, end: 7},
+				{id: "N#Ext.extension(string).Count()", kind: KindMethod, start: 8, end: 8},
+				{id: "N#Ext.extension<>(System.Collections.Generic.List<T>).Empty", kind: KindProperty, start: 12, end: 12},
+				{id: "N#Ext.extension(ref int).Zero", kind: KindProperty, start: 14, end: 14},
+				{id: "N#Ext.After()", kind: KindMethod, start: 15, end: 15},
 			},
-			wantPartial: true,
+		},
+		{
+			name: "ExtensionBlockInANamespaceNamedExtension",
+			src: "namespace extension\n{\n    static class Ext\n    {\n" +
+				"        extension(string s) { public int A() => 1; }\n" +
+				"    }\n}\n",
+			want: []csharpWant{
+				{id: "extension#Ext", kind: KindType, start: 3, end: 6, headStart: 3, headEnd: 3},
+				{id: "extension#Ext.extension(string).A()", kind: KindMethod, start: 5, end: 5},
+			},
+		},
+		{
+			name: "UnnamedReceiverWithCommentsAndAttributes",
+			src: "static class Ext\n{\n" +
+				"    extension /* ( */ ([A(\")]\")] string /* ) */) { public static int Zero => 0; }\n" +
+				"    extension([B] // )\n        ref int) { public static int One => 1; }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#Ext", kind: KindType, start: 1, end: 6, headStart: 1, headEnd: 1},
+				{id: "global#Ext.extension(string).Zero", kind: KindProperty, start: 3, end: 3},
+				{id: "global#Ext.extension(ref int).One", kind: KindProperty, start: 5, end: 5},
+			},
+		},
+		{
+			name: "ConstructorOfATypeNamedExtension",
+			src:  "class extension\n{\n    extension(string s) { }\n    void After() { }\n}\n",
+			want: []csharpWant{
+				{id: "global#extension", kind: KindType, start: 1, end: 5, headStart: 1, headEnd: 1},
+				{id: "global#extension.extension(string)", kind: KindConstructor, start: 3, end: 3},
+				{id: "global#extension.After()", kind: KindMethod, start: 4, end: 4},
+			},
+		},
+		{
+			name: "MembersBelowANullConditionalAssignment",
+			src: "class C\n{\n" +
+				"    void M(P p, bool b) { p?.T = \"a\"; p?.Q?[0].R<int>(1)!.N += b ?.5 : 1; p?[1] ??= p?.T; }\n" +
+				"    string? After(string?[] x) => x?[0];\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 5, headStart: 1, headEnd: 1},
+				{id: "global#C.M(P,bool)", kind: KindMethod, start: 3, end: 3},
+				{id: "global#C.After(string?[])", kind: KindMethod, start: 4, end: 4},
+			},
 		},
 		{
 			name: "DirectiveSplittingAStatementLeavesTheFileWhole",

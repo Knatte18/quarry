@@ -522,8 +522,8 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 			{"SpelledUnitMintsSymbols", "app.mod", "class C:\n    def m(self):\n        return 1\n", []string{"app.mod#C", "app.mod#C.m"}, false},
 			{"EmptyUnitContributesNothing", "", "def f():\n    return 1\n", nil, true},
 			{"UnspellableUnitContributesNothing", "app/mod", "def f():\n    return 1\n", nil, true},
-			{"StubOnlyNameLeavesSideLossy", "app.mod", stub, nil, true},
-			{"StubWithImplementationKeepsSideWhole", "app.mod", stub + "\ndef f(x):\n    return x\n", []string{"app.mod#f"}, false},
+			{"StubWithoutImplementationKeepsSideWhole", "app.mod", stub, []string{"app.mod#f"}, false},
+			{"StubAndImplementationAreBothCreated", "app.mod", stub + "\ndef f(x):\n    return x\n", []string{"app.mod#f", "app.mod#f"}, false},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
@@ -546,7 +546,7 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 	t.Run("TypeScript", func(t *testing.T) {
 		const cart = "export class Cart {\n  add(x: number): number {\n    return x + 1;\n  }\n}\n"
 
-		t.Run("RenamedMethodIsExactTier", func(t *testing.T) {
+		t.Run("RenamedMethodAndDroppedAccessorKeyword", func(t *testing.T) {
 			renamed := "export class Cart {\n  plus(x: number): number {\n    return x + 1;\n  }\n}\n"
 			ans := mustDelta(t, []DeltaEntry{{Path: "src/cart.ts", Before: []byte(cart), After: []byte(renamed)}})
 			if !renamedContains(ans.Renamed, "src/cart.ts#Cart.add", "src/cart.ts#Cart.plus") {
@@ -554,6 +554,14 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 			}
 			if len(ans.Created) != 0 || len(ans.Deleted) != 0 {
 				t.Errorf("Created = %+v, Deleted = %+v; want both empty after the exact-tier pair", ans.Created, ans.Deleted)
+			}
+
+			// The tree of the first side leaves the accessor keyword out.
+			before := "export class Cart {\n  static accessor size = 1;\n}\n"
+			after := "export class Cart {\n  static count = 1;\n}\n"
+			ans = mustDelta(t, []DeltaEntry{{Path: "src/cart.ts", Before: []byte(before), After: []byte(after)}})
+			if len(ans.Renamed) != 0 || !containsID(ans.Deleted, "src/cart.ts#Cart.size") {
+				t.Errorf("Renamed = %+v, Deleted = %+v; want no rename and src/cart.ts#Cart.size deleted", ans.Renamed, ans.Deleted)
 			}
 		})
 
@@ -641,8 +649,8 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 		}
 
 		t.Run("DocUnderAnAttributeLeavesTheSignatureTokens", func(t *testing.T) {
-			before := "#[inline]\n/// Old.\nfn one() -> u8 { 1 }\n"
-			after := "#[inline]\n/// New.\nfn uno() -> u8 { 1 }\n"
+			before := "#[inline]\n/// Old.\n// Old remark.\nfn one() -> u8 { 1 }\n"
+			after := "#[inline]\n/// New.\n// New remark, longer.\nfn uno() -> u8 { 1 }\n"
 			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
 			if !renamedContains(ans.Renamed, "src/x.rs#one", "src/x.rs#uno") {
 				t.Errorf("Renamed = %+v; want src/x.rs#one renamed to src/x.rs#uno", ans.Renamed)

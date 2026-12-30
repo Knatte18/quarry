@@ -69,8 +69,7 @@ type symbolKey struct {
 // A Go, TypeScript or Rust parse error lying wholly inside a function body whose delimiters parsed leaves the side whole.
 //
 // A C# file ignores the supplied unit: each symbol carries the namespace its strategy minted.
-// A declaration the strategy dropped leaves the side lossy, since the symbol table is then known to be incomplete.
-// That is a C# id it cannot spell, or a Python name with overload stubs and no implementation.
+// A declaration whose id does not parse is dropped, and it leaves the side lossy.
 func (r *Repo) extractSide(strategy Strategy, lang, path, unit string, src []byte, sideLabel string) (occs []occurrence, lossy bool, failMsg string) {
 	if src == nil {
 		return nil, false, ""

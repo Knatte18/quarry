@@ -74,9 +74,7 @@ type Strategy interface {
 }
 
 // DroppedSymbol is a declaration the strategy minted an id for and left out.
-// Err states why the declaration was left out.
-// It is the glyph.Parse error that rejected ID.
-// For a Python name with overload stubs and no implementation it is an error saying so.
+// Err is the glyph.Parse error that rejected ID.
 // DeclStart and DeclEnd are the declaration's byte offsets under Symbol's DeclStart and DeclEnd contract, which a strategy fills for every dropped id.
 type DroppedSymbol struct {
 	ID        string

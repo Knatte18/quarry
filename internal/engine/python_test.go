@@ -1,11 +1,10 @@
 // python_test.go covers PythonUnit over in-memory __init__.py presence.
 // It also covers the Python Strategy over in-memory source:
-// its heads, docstrings, generated-file rule, overload stubs and property accessors.
+// its heads, docstrings, generated-file rule, overload stubs, property accessors and leading comments.
 
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -96,32 +95,33 @@ func TestPythonStrategy_StubsAndAccessors(t *testing.T) {
 		src  string
 		// wantSymbols is each minted symbol's id and line, with "+part" appended to a part.
 		wantSymbols []string
-		wantDropped []string
 	}{
 		{
 			"OverloadStubsBesideTheirImplementation",
 			"@overload\ndef f(x: int) -> int: ...\n@typing.overload\ndef f(x: str) -> str: ...\ndef f(x):\n    pass\n",
-			[]string{"m#f 5"}, nil,
+			[]string{"m#f 1", "m#f 3+part", "m#f 5+part"},
 		},
 		{
-			"StubOnlyNameIsDroppedOnce",
+			"StubsWithoutAnImplementation",
 			"@overload\ndef f(x: int) -> int: ...\n@overload\ndef f(x: str) -> str: ...\ndef g():\n    pass\n",
-			[]string{"m#g 5"}, []string{"m#f"},
+			[]string{"m#f 1", "m#f 3+part", "m#g 5"},
 		},
 		{
-			"StubOnlyMethod",
-			"class C:\n    @overload\n    def f(self) -> int: ...\n",
-			[]string{"m#C 1"}, []string{"m#C.f"},
+			"SecondImplementationAfterStubsIsNoPart",
+			"@overload\ndef f(x: int) -> int: ...\nif X:\n    def f(x):\n        pass\nelse:\n    def f(x):\n        pass\n",
+			[]string{"m#f 1", "m#f 4+part", "m#f 7"},
 		},
+		{"PropertyAccessorsAreParts", property, []string{"m#C 1", "m#C.x 2", "m#C.x 6+part", "m#C.x 10+part"}},
+		{"AccessorWithoutAnEarlierDeclarationIsNoPart", "@x.setter\ndef x(v):\n    pass\n", []string{"m#x 1"}},
+		{"AccessorOfAnotherNameIsNoPart", "def x():\n    pass\n@x.setter\ndef y():\n    pass\n", []string{"m#x 1", "m#y 3"}},
+		{"RedefinitionIsNoPart", "if X:\n    def f():\n        pass\nelse:\n    def f():\n        pass\n", []string{"m#f 2", "m#f 5"}},
 		{
-			"ImplementationInABranchCountsForTheScope",
-			"@overload\ndef f(x: int) -> int: ...\nif X:\n    def f(x):\n        pass\n",
-			[]string{"m#f 4"}, nil,
+			"CommentBlockDirectlyAboveOpensTheSpan",
+			"#!/usr/bin/env python\n# Above f.\n# Two lines.\n@deco\ndef f():\n    pass\n    # Ends the body of f.\ndef g():\n    pass\n" +
+				"x = 1  # Trails x.\ndef h():\n    pass\n\n# Apart.\n\nclass C:\n    # Above m.\n    def m(self):\n        pass\n" +
+				"y = \"\"\"\n# Text.\"\"\"\ndef k():\n    pass\n# Above l.\ndef l():\n    pass\n",
+			[]string{"m#f 2", "m#g 8", "m#h 11", "m#C 16", "m#C.m 17", "m#k 22", "m#l 24"},
 		},
-		{"PropertyAccessorsAreParts", property, []string{"m#C 1", "m#C.x 2", "m#C.x 6+part", "m#C.x 10+part"}, nil},
-		{"AccessorWithoutAnEarlierDeclarationIsNoPart", "@x.setter\ndef x(v):\n    pass\n", []string{"m#x 1"}, nil},
-		{"AccessorOfAnotherNameIsNoPart", "def x():\n    pass\n@x.setter\ndef y():\n    pass\n", []string{"m#x 1", "m#y 3"}, nil},
-		{"RedefinitionIsNoPart", "if X:\n    def f():\n        pass\nelse:\n    def f():\n        pass\n", []string{"m#f 2", "m#f 5"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,15 +138,8 @@ func TestPythonStrategy_StubsAndAccessors(t *testing.T) {
 			if !reflect.DeepEqual(gotSymbols, tt.wantSymbols) {
 				t.Errorf("Symbols(%q) = %v; want %v", tt.src, gotSymbols, tt.wantSymbols)
 			}
-			var gotDropped []string
-			for _, drop := range dropped {
-				gotDropped = append(gotDropped, drop.ID)
-				if !errors.Is(drop.Err, errPythonStubOnly) {
-					t.Errorf("dropped %s error = %v; want errPythonStubOnly", drop.ID, drop.Err)
-				}
-			}
-			if !reflect.DeepEqual(gotDropped, tt.wantDropped) {
-				t.Errorf("Symbols(%q) dropped = %v; want %v", tt.src, gotDropped, tt.wantDropped)
+			if len(dropped) != 0 {
+				t.Errorf("Symbols(%q) dropped = %+v; want none", tt.src, dropped)
 			}
 		})
 	}

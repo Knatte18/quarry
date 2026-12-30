@@ -82,9 +82,20 @@ func Languages() []string {
 //
 // The grammar named "csharp" knows no declaration of a compound assignment operator, such as `operator +=`.
 // It parses a copy of src in which a space replaces the "=" of each, so the tree holds the operator without it.
+// It knows no extension block either, so in that copy a class declaration of the same length opens each:
+// its class keyword starts where the source holds the word extension.
+// The class has no parameter list when the block's receiver has no name.
+//
+// The rules below apply only when src does not parse whole.
+// fn then gets the tree of a copy whose offsets still match src.
+//
+// The grammar named "csharp" cannot parse an assignment to a null-conditional access, such as `p?.T = 1`.
+// In the copy, a space replaces each "?" of the assignment's target.
+//
+// The grammars named "typescript" and "tsx" take the keyword accessor after another modifier for the field's name.
+// In the copy, spaces replace the keyword.
 //
 // The grammar named "csharp" also cannot parse a preprocessor block that splits a declaration or a statement.
-// When src does not parse whole, fn therefore gets the tree of a copy whose offsets still match src.
 // In the copy, spaces replace such a block's directives and every branch but the first.
 // A block between whole enum members loses its directives alone, as does one of whole members after an attribute list.
 // One whose branches each hold a single enum member with no comma stays as it is.
@@ -119,7 +130,7 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	case "go":
 		parsed = rewriteGoNewCalls(src)
 	case "csharp":
-		parsed = rewriteCSharpCompoundOperators(src)
+		parsed = rewriteCSharpExtensions(rewriteCSharpCompoundOperators(src))
 	}
 	tree := parser.Parse(parsed, nil)
 	if tree == nil {
@@ -130,19 +141,42 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	defer tree.Close()
 
 	root := tree.RootNode()
-	if lang != "csharp" || !root.HasError() {
-		return fn(root, root.HasError())
+	lost := false
+	for _, repair := range repairs[lang] {
+		if !root.HasError() {
+			break
+		}
+		rewritten, loses := repair(root, parsed)
+		if rewritten == nil {
+			continue
+		}
+		rewrittenTree := parser.Parse(rewritten, nil)
+		if rewrittenTree == nil {
+			return fmt.Errorf("treesitter: parse produced no tree for language %q", lang)
+		}
+		defer rewrittenTree.Close()
+		parsed, root, lost = rewritten, rewrittenTree.RootNode(), loses
 	}
-	rewritten, lost := rewriteCSharpDirectives(parsed)
-	if rewritten == nil {
-		return fn(root, true)
-	}
-	rewrittenTree := parser.Parse(rewritten, nil)
-	if rewrittenTree == nil {
-		return fmt.Errorf("treesitter: parse produced no tree for language %q", lang)
-	}
-	defer rewrittenTree.Close()
-
-	root = rewrittenTree.RootNode()
 	return fn(root, lost || root.HasError())
+}
+
+// repair returns a copy of src, of the same length, without some syntax src's grammar cannot parse.
+// It returns nil when src holds none.
+// root is the root of src's parse.
+// lost reports that a declaration of src may be missing from the copy.
+type repair func(root *ts.Node, src []byte) (rewritten []byte, lost bool)
+
+// repairs holds, per grammar name, the repairs tried in turn on a source that does not parse whole.
+var repairs = map[string][]repair{
+	"csharp": {
+		func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpNullAssignments(src), false },
+		func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpDirectives(src) },
+	},
+	"typescript": {repairTypeScriptAccessors},
+	"tsx":        {repairTypeScriptAccessors},
+}
+
+// repairTypeScriptAccessors is the repair that blanks the accessor keywords the TypeScript grammars take for a name.
+func repairTypeScriptAccessors(root *ts.Node, src []byte) ([]byte, bool) {
+	return rewriteTypeScriptAccessors(root, src), false
 }

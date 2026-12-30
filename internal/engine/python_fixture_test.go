@@ -195,15 +195,16 @@ func TestPythonFixture_TOC(t *testing.T) {
 		pkgs := pythonFixtureDir(t, root, "pkgs")
 		overloads := entryByName(t, pkgs.Files, "overloads.py")
 		wantOverloads := []string{
-			"overloads#parse", "overloads#Temperature", "overloads#Temperature.celsius", "overloads#Temperature.celsius",
+			"overloads#parse", "overloads#parse", "overloads#parse",
+			"overloads#Temperature", "overloads#Temperature.celsius", "overloads#Temperature.celsius",
 			"overloads#Temperature.celsius", "overloads#pick", "overloads#pick",
 		}
 		if ids := entrySymbolIDs(overloads); overloads.Lossy || !reflect.DeepEqual(ids, wantOverloads) {
 			t.Errorf("overloads.py lossy/ids = %v/%v; want false/%v", overloads.Lossy, ids, wantOverloads)
 		}
 		stubs := entryByName(t, pkgs.Files, "stubs.py")
-		if ids := entrySymbolIDs(stubs); !stubs.Lossy || !reflect.DeepEqual(ids, []string{"stubs#kept"}) {
-			t.Errorf("stubs.py lossy/ids = %v/%v; want true/[stubs#kept]", stubs.Lossy, ids)
+		if ids := entrySymbolIDs(stubs); stubs.Lossy || !reflect.DeepEqual(ids, []string{"stubs#only", "stubs#only", "stubs#kept"}) {
+			t.Errorf("stubs.py lossy/ids = %v/%v; want false/[stubs#only stubs#only stubs#kept]", stubs.Lossy, ids)
 		}
 	})
 

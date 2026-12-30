@@ -46,8 +46,8 @@ flags:
   --lang <name>     name only: "go" (default), "csharp", "python", "typescript" or "rust", the
                     language the declaration is written in
   --owner <chain>   name only: the dotted owner chain of a C# member, a Python def or class, a
-                    TypeScript member or a Rust item, such as Outer.Box<>, Outer.Inner, Shop.Cart
-                    or Error.From<io::Error>
+                    TypeScript member or a Rust item, such as Outer.Box<>, Ext.extension(string),
+                    Outer.Inner, Shop.Cart or Error.From<io::Error>
   -h, --help        print this text and exit 0
 
   quarry glyphs <target> is quarry toc --view glyphs --depth all --symbols <target>. The expansion

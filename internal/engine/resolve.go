@@ -313,9 +313,9 @@ func (m *unitMemo) parseTarget(target string) ([]glyph.Glyph, error) {
 //     build tags, which the engine has no business interpreting. A build-tagged pair of init
 //     functions is still init and still multipart.
 //  5. For a C# glyph, a set whose every match carries the partial modifier and has one kind is
-//     StatusMultipart: the parts of a partial type or method are one declaration in several places.
+//     StatusMultipart: the parts of a partial type or member are one declaration in several places.
 //  6. For a Python or TypeScript glyph, one first declaration followed by matches that are all marked Part is StatusMultipart:
-//     a Python property and its accessors are one declaration in several places,
+//     a Python property and its accessors, or a def and its overload stubs, are one declaration in several places,
 //     and so are the TypeScript declarations that merge into one symbol, such as overloads or a class and a namespace.
 //  7. Everything else is StatusAmbiguous.
 //

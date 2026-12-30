@@ -44,6 +44,13 @@ func TestResolve_TypeScript(t *testing.T) {
 		{"ClassDeclaredTwiceIsAmbiguous", merged + "#Duplicate", resolveSummary{Status: StatusAmbiguous, Matches: []string{merged + ":29", merged + ":30"}}},
 		{"SingleDeclarationIsFound", cart + "#Shape", resolveSummary{Status: StatusFound, Matches: []string{cart + ":48"}}},
 		{"DocCommentTrailingThePreviousStatementIsLeftOut", merged + "#second", resolveSummary{Status: StatusFound, Matches: []string{merged + ":46"}}},
+		{"DocCommentAboveOtherCommentsOpensTheSpan", merged + "#sum", resolveSummary{Status: StatusFound, Matches: []string{merged + ":64"}}},
+		{"StaticAndInstanceMethodAreMultipart", merged + "#Factory.create", resolveSummary{Status: StatusMultipart, Matches: []string{merged + ":49", merged + ":50"}}},
+		{"TwoInstanceImplementationsAreAmbiguous", merged + "#Factory.build", resolveSummary{Status: StatusAmbiguous, Matches: []string{merged + ":51", merged + ":52"}}},
+		{"TwoStaticFieldsAreAmbiguous", merged + "#Factory.count", resolveSummary{Status: StatusAmbiguous, Matches: []string{merged + ":53", merged + ":54"}}},
+		{"StaticAccessorFieldIsFound", merged + "#Factory.made", resolveSummary{Status: StatusFound, Matches: []string{merged + ":55"}}},
+		{"AbstractAccessorFieldIsFound", merged + "#Factory.label", resolveSummary{Status: StatusFound, Matches: []string{merged + ":56"}}},
+		{"AmbientClassBesideAFunctionIsMultipart", merged + "#Gadget", resolveSummary{Status: StatusMultipart, Matches: []string{merged + ":59", merged + ":62"}}},
 		{"MissingMemberOfAFile", cart + "#Nope", resolveSummary{Status: StatusNotFound, Unit: StatusFound}},
 		{"GitignoredFileIsNotFound", "src/ignored.ts#ignored", resolveSummary{Status: StatusNotFound, Unit: StatusNotFound}},
 		{"SelfGlyphAnswersTheGoFileListingOnce", cart + "#", resolveSummary{Status: StatusFound, Listing: []string{cart}}},
@@ -64,6 +71,8 @@ func TestResolve_TypeScript(t *testing.T) {
 			cart + "#format":            "export const format = (money: Money): string =>",
 			cart + "#discount":          "export const discount = (price: number) =>",
 			cart + "#label":             "export const label: string",
+			merged + "#Factory.made":    "static accessor made",
+			merged + "#Factory.label":   "protected abstract accessor /* the display label */ label: string",
 		}
 		for target, want := range heads {
 			res := resolveOne(t, r, target)

@@ -57,8 +57,8 @@ type symbolStreams struct {
 // operator compare equal. Whitespace and line numbers contribute nothing, and neither stream ever
 // includes a doc block, since the declaration node does not span it.
 //
-// The tree of a C# file may leave out directives and conditional branches of its source,
-// and it may leave out the "=" of a compound assignment operator declaration.
+// The tree of a C# or TypeScript file may leave out text of its source.
+// Examples are a C# directive or conditional branch and the keyword of a TypeScript accessor field.
 // Such text between two leaves is one token of kind unparsedKind, so a change confined to it still differs.
 //
 // This function walks the tree once and assigns leaves to every containing symbol range in that
@@ -68,8 +68,8 @@ func tokenStreamsForSymbols(root *ts.Node, src []byte, symbols []Symbol) []symbo
 	assign := func(tok token, start int, leaf *ts.Node) {
 		for i := range symbols {
 			sym := &symbols[i]
-			// A Rust doc comment may sit between an item's attributes and the item, inside this range.
-			if start >= sym.DeclStart && start < sym.BodyStart && !rustInOuterDoc(leaf) {
+			// A Rust comment may sit between an item's attributes and the item, inside this range.
+			if start >= sym.DeclStart && start < sym.BodyStart && !rustInItemComment(leaf) {
 				streams[i].signature = append(streams[i].signature, tok)
 			}
 			if start >= sym.BodyStart && start < sym.DeclEnd {
@@ -78,11 +78,12 @@ func tokenStreamsForSymbols(root *ts.Node, src []byte, symbols []Symbol) []symbo
 		}
 	}
 
-	csharp := len(symbols) > 0 && symbols[0].Glyph.Lang == glyph.CSharp
+	leavesTextOut := len(symbols) > 0 &&
+		(symbols[0].Glyph.Lang == glyph.CSharp || symbols[0].Glyph.Lang == glyph.TypeScript)
 	previousEnd := 0
 	walkLeaves(root, func(leaf *ts.Node) {
 		start := int(leaf.StartByte())
-		if csharp && start > previousEnd {
+		if leavesTextOut && start > previousEnd {
 			between := string(src[previousEnd:start])
 			if text := strings.Join(strings.Fields(between), " "); text != "" {
 				blanks := len(between) - len(strings.TrimLeftFunc(between, unicode.IsSpace))

@@ -40,7 +40,8 @@ type Glyph struct {
 	// namespace, or the TypeScript or Rust file, per docs/glyph.md §2.
 	Unit string
 	// Owner is the enclosing chain, outermost first, and is nil for a package-level or module-level name.
-	// A Rust trait qualifier, its generic arguments included, is one component.
+	// A Rust trait qualifier with its generic arguments is one component.
+	// So is a C# extension block with its receiver type.
 	Owner []string
 	// Name is the symbol's own name.
 	Name string

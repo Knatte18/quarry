@@ -9,6 +9,7 @@ package engine
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -100,6 +101,8 @@ type typeScriptOwner struct {
 type typeScriptPart struct {
 	form  typeScriptForm
 	owner typeScriptOwner
+	// static marks a class member of the class itself, which never collides with one of its instances.
+	static bool
 }
 
 // typeScriptDeclaration is one declaration that gets a glyph, read before it is minted.
@@ -143,15 +146,16 @@ type typeScriptDeclaration struct {
 // A span opens at the statement's first decorator, export or declare keyword, or a member's first decorator,
 // and a later declarator of a statement declaring several opens at its own name.
 // A /** */ comment directly above the span is the symbol's doc and moves its start up to the comment.
+// Other comments may stand between the two, but no blank line.
 // The head runs from the span's first byte through the signature, up to a body or a non-function initializer.
 //
 // Several declarations of one glyph in the file are parts of one symbol when TypeScript merges them:
 // overload signatures with at most one implementation, a get and a set accessor,
 // several declarations of one interface, namespace or enum,
-// one class with interfaces and namespaces, a function's overloads or an enum with namespaces,
+// one class with interfaces, namespaces and bodiless functions, a function's overloads or an enum with namespaces,
 // one interface or type alias with namespaces, and one declarator or function beside one type alias or interfaces.
 // Members merge as overloads, as accessors, as property signatures in several parts of a merged interface,
-// or as one member of a class beside one member of the interfaces merged with it.
+// or as one static member and one instance member of a class beside one member of the interfaces merged with it.
 // A member merges only when its owner is declared once or its owner's declarations merge too.
 // Every such declaration after the first is marked Part; any other set of several declarations is not.
 //
@@ -256,7 +260,7 @@ func typeScriptStatementsMerge(parts []typeScriptPart) bool {
 	c := countTypeScriptForms(parts)
 	switch {
 	case c[typeScriptClass] == 1:
-		return c.only(typeScriptClass, typeScriptInterface, typeScriptNamespace)
+		return c.only(typeScriptClass, typeScriptInterface, typeScriptNamespace, typeScriptFunctionSignature)
 	case c[typeScriptFunctionSignature]+c[typeScriptFunction] > 0:
 		oneType := c[typeScriptAlias] == 0 || c[typeScriptAlias] == 1 && c[typeScriptInterface] == 0
 		return c[typeScriptFunction] <= 1 && oneType &&
@@ -275,30 +279,40 @@ func typeScriptStatementsMerge(parts []typeScriptPart) bool {
 }
 
 // typeScriptMembersMerge reports whether parts, members of classes, interfaces or enums, merge into one member.
-// The class members must sit in one class declaration; enum members never merge.
+// The class members must sit in one class declaration, where a static and an instance member of one name never collide.
+// Enum members never merge.
 func typeScriptMembersMerge(parts []typeScriptPart) bool {
-	var inClass, inInterface []typeScriptPart
+	var class *typeScriptOwner
+	var static, instance, inInterface []typeScriptPart
 	for _, p := range parts {
 		switch p.owner.form {
 		case typeScriptClass:
-			if len(inClass) > 0 && inClass[0].owner.start != p.owner.start {
+			if class != nil && class.start != p.owner.start {
 				return false
 			}
-			inClass = append(inClass, p)
+			class = &p.owner
+			if p.static {
+				static = append(static, p)
+			} else {
+				instance = append(instance, p)
+			}
 		case typeScriptInterface:
 			inInterface = append(inInterface, p)
 		default:
 			return false
 		}
 	}
-	if len(inClass) > 0 && len(inInterface) > 0 {
-		return typeScriptOneMember(inClass) && typeScriptOneMember(inInterface)
+	for _, member := range [][]typeScriptPart{static, instance, inInterface} {
+		if len(member) > 0 && !typeScriptOneMember(member) {
+			return false
+		}
 	}
-	return typeScriptOneMember(parts)
+	return true
 }
 
-// typeScriptOneMember reports whether parts, declarations of one name in one class or in merged interfaces, are one member:
-// a single declaration, overload signatures with at most one implementation, at most one get and one set accessor,
+// typeScriptOneMember reports whether parts are one member.
+// They are declarations of one name, either in merged interfaces or in one class, there all static or all instance ones.
+// One member is a single declaration, overload signatures with at most one implementation, a get and a set accessor,
 // or property signatures each in its own part of a merged interface.
 func typeScriptOneMember(parts []typeScriptPart) bool {
 	if len(parts) == 1 {
@@ -607,7 +621,7 @@ func (w *typeScriptWalker) declareMethod(member, start *ts.Node, owners []string
 	if member.Kind() == "method_definition" {
 		form = typeScriptMethod
 	}
-	switch accessor := typeScriptAccessor(member, nameNode); {
+	switch accessor := typeScriptKeywordBefore(member, nameNode, "get", "set"); {
 	case accessor == "get":
 		kind, form = KindProperty, typeScriptGetter
 	case accessor == "set":
@@ -621,18 +635,18 @@ func (w *typeScriptWalker) declareMethod(member, start *ts.Node, owners []string
 		start: start, node: member,
 		headEnd: headEnd, headEndLine: headEndLine,
 		docAnchor: start,
-		part:      typeScriptPart{form: form, owner: owner},
+		part:      typeScriptPart{form: form, owner: owner, static: typeScriptKeywordBefore(member, nameNode, "static") != ""},
 	})
 }
 
-// typeScriptAccessor returns the get or set keyword member carries before its name, or "" when it carries neither.
-func typeScriptAccessor(member, nameNode *ts.Node) string {
+// typeScriptKeywordBefore returns the first of keywords member carries before its name, or "" when it carries none.
+func typeScriptKeywordBefore(member, nameNode *ts.Node, keywords ...string) string {
 	for i := uint(0); i < member.ChildCount(); i++ {
 		child := member.Child(i)
 		if child.StartByte() >= nameNode.StartByte() {
 			return ""
 		}
-		if !child.IsNamed() && (child.Kind() == "get" || child.Kind() == "set") {
+		if !child.IsNamed() && slices.Contains(keywords, child.Kind()) {
 			return child.Kind()
 		}
 	}
@@ -653,7 +667,7 @@ func (w *typeScriptWalker) declareMember(kind Kind, form typeScriptForm, member 
 		start: member, node: member,
 		headEnd: headEnd, headEndLine: headEndLine,
 		docAnchor: member,
-		part:      typeScriptPart{form: form, owner: owner},
+		part:      typeScriptPart{form: form, owner: owner, static: typeScriptKeywordBefore(member, nameNode, "static") != ""},
 	})
 }
 
@@ -756,22 +770,26 @@ var typeScriptFunctionBodies = functionBodies{
 	},
 }
 
-// typeScriptDocComment returns the /** */ comment directly above anchor, ending on the line before it or on its own first line.
+// typeScriptDocComment returns the last /** */ comment above anchor with only other comments between them.
+// Each of those comments ends on the line before the next one, or before anchor, or on that line itself.
 // A comment on an earlier line that has code before it belongs to that code.
 // It returns nil when anchor has none.
 func typeScriptDocComment(anchor *ts.Node, src []byte) *ts.Node {
-	prev := anchor.PrevSibling()
-	if prev == nil || prev.Kind() != "comment" || anchor.StartPosition().Row > prev.EndPosition().Row+1 {
-		return nil
+	below := anchor
+	for {
+		comment := below.PrevSibling()
+		if comment == nil || comment.Kind() != "comment" || below.StartPosition().Row > comment.EndPosition().Row+1 {
+			return nil
+		}
+		if below.StartPosition().Row > comment.EndPosition().Row && trailsCode(comment, src) {
+			return nil
+		}
+		text := NodeText(comment, src)
+		if strings.HasPrefix(text, "/**") && !strings.HasPrefix(text, "/**/") {
+			return comment
+		}
+		below = comment
 	}
-	if anchor.StartPosition().Row > prev.EndPosition().Row && trailsCode(prev, src) {
-		return nil
-	}
-	text := NodeText(prev, src)
-	if !strings.HasPrefix(text, "/**") || strings.HasPrefix(text, "/**/") {
-		return nil
-	}
-	return prev
 }
 
 // Header implements Strategy by returning the file's first leading comment block that is not a directive, delimiters stripped.

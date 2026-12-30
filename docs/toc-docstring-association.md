@@ -47,8 +47,12 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
 - **Symbols:** `class_definition` and `function_definition`, at module level, in a class and in a def, at any depth.
   Compound statements such as `if`, `try` and `with` are looked through.
 - **Decorators:** a `decorated_definition` wraps the definition.
-  The span starts at the first decorator; the signature starts at `class`, `def` or `async`.
-- **Overload stubs:** a def decorated `@overload`, or with a dotted decorator ending in `.overload`, is not listed.
+  The signature starts at `class`, `def` or `async`.
+- **Span:** starts at the first of the `comment` lines directly above the first decorator, or above the definition.
+  - The source lines above are read, not the siblings, since such a comment can stand in another block of the tree.
+  - A comment indented deeper than the definition, a comment that trails code and a shebang are not part of it.
+- **Overload stubs:** a def decorated `@overload`, or with a dotted decorator ending in `.overload`, is a stub.
+  A def `N` that follows only stubs of `N` in its scope is a part of `N`.
 - **Accessors:** a def `N` decorated `@N.<attr>`, after a declaration of `N` in the same scope, is a part of `N`.
 - **Doc:** the string that is the body's first statement, skipping comments before it.
   - Its indentation is removed the way `inspect.cleandoc` does.
@@ -67,7 +71,7 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
   `record_struct_declaration`, `enum_declaration` and `delegate_declaration`, nested types included.
 - **Members:**
   - `method_declaration` and `destructor_declaration`;
-  - `constructor_declaration`, when it is named like its type: the grammar reads a C# 14 `extension` block as a constructor;
+  - `constructor_declaration`, when it is named like its type;
   - `operator_declaration`, `conversion_operator_declaration` and `indexer_declaration`;
   - `property_declaration` and `event_declaration`;
   - each declarator of a `field_declaration` and an `event_field_declaration`, all with the span of the whole declaration;
@@ -76,6 +80,8 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
   A record also gets a property per parameter, unless its body declares a member of that name.
   Neither carries a doc.
 - **Containers:** the walk enters namespace bodies, type bodies and every branch of an `#if` block.
+  A `class_declaration` whose `class` keyword stands on the source's word `extension` is a C# 14 extension block,
+  which owns its members and is no symbol itself.
   A `file_scoped_namespace_declaration` governs the siblings after it.
   The walk never enters the body of a method, accessor, local function or lambda.
 - **Doc:** the comment run above the declaration, whether `///`, `//` or `/* */`.
@@ -111,6 +117,7 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
 - **Decorators:** a statement's or a field's decorators are inside its node.
   A method's decorators are siblings before it, and the first of them opens its span.
 - **Doc:** a `/** */` comment that ends on the line before the span, or on its first line.
+  - Other comments may stand between it and the span, each on the line after the one before.
   - It stands above `export`, `declare` and any decorator.
   - A plain `/* */` or `//` comment is not a doc, nor is a comment that trails code on the line before.
   - A later declarator of a statement takes no doc.
@@ -141,11 +148,11 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
 - **Doc comments:** `///` and `/** */` are outer and document the item after them.
   `//!` and `/*! */` are inner and document the enclosing file or module.
   The grammar tells them apart by the comment node's `outer` and `inner` fields.
-- **Span and doc:** the span opens at the first `attribute_item` or outer doc comment of the run directly above the item.
-  - Each node of the run is on the line after the one before.
+- **Span and doc:** the span opens at the first `attribute_item` or outer doc comment of the run above the item.
+  - Plain comments and blank lines within the run are read past.
   - The run's doc comments are the doc.
   - A node that trails an earlier item on that item's line is not part of the run, unless the item it belongs to starts on that line too.
-- **Signature:** starts at the run's first attribute, or at the item, and holds no doc comment. It ends:
+- **Signature:** starts at the run's first attribute, or at the item, and holds no comment of the run. It ends:
   - before the `"body"` field of a function, struct, enum, union or trait;
   - after the `"type"` field of a const or static;
   - after the name of an inline module or a macro;

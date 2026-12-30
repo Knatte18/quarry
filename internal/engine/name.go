@@ -30,10 +30,10 @@ type Declaration struct {
 	Lang glyph.Language
 	// Unit is the glyph unit the declaration will belong to.
 	Unit string
-	// Owner is the dotted owner chain in glyph spelling:
-	// of a C# member, such as "Outer.Box<>", of a Python def or class, such as "Outer.Inner",
-	// of a TypeScript member, such as "Shop.Cart",
-	// or of a Rust item, such as "Token" or "Error.From<io::Error>", a trait qualifier coming last.
+	// Owner is the dotted owner chain in glyph spelling.
+	// A C# member's is like "Outer.Box<>", or like "Ext.extension(string)" with an extension block last.
+	// A Python def's or class's is like "Outer.Inner", and a TypeScript member's is like "Shop.Cart".
+	// A Rust item's is like "Token" or "Error.From<io::Error>", with a trait qualifier last.
 	// A Go declaration carries no owner: a Go method states its receiver in the head.
 	Owner string
 	// Decl is the declaration head, verbatim.
@@ -256,6 +256,7 @@ func nameOne(d Declaration) NameResult {
 // It validates the unit and owner chain and synthesises namespace and class shells around the head.
 // It then extracts with the C# strategy and answers the one symbol the head declares.
 // A head that does not parse whole is completed with ";" and then with " {}" before it is called unparseable.
+// One that parses in no class is tried as an enum member.
 // The minted id must sit in the requested unit and owner chain, so a head cannot mint outside its container.
 func nameCSharp(d Declaration) NameResult {
 	owner, err := nameCSharpContainer(d)
@@ -273,10 +274,14 @@ func nameCSharp(d Declaration) NameResult {
 	var dropped []DroppedSymbol
 	var headStart, headEnd, completedEnd int
 	partial := true
-	for _, completion := range []string{"", ";", " {}"} {
+	attempts := []struct{ innermost, completion string }{{"class", ""}, {"class", ";"}, {"class", " {}"}}
+	if len(owner) > 0 && !strings.ContainsAny(owner[len(owner)-1], "<(") {
+		attempts = append(attempts, struct{ innermost, completion string }{"enum", ""})
+	}
+	for _, attempt := range attempts {
 		var src []byte
-		src, headStart, headEnd = csharpShellSource(d.Unit, owner, d.Decl, completion)
-		completedEnd = headEnd + len(completion)
+		src, headStart, headEnd = csharpShellSource(d.Unit, owner, attempt.innermost, d.Decl, attempt.completion)
+		completedEnd = headEnd + len(attempt.completion)
 		syms, dropped, partial, err = nameExtract(strategy, "csharp", d.Unit, src)
 		if err != nil {
 			return nameFailure(d, NameReasonInternal, "internal error: "+err.Error())
@@ -342,7 +347,6 @@ func nameCSharp(d Declaration) NameResult {
 // Every owner is shelled as a class,
 // so a def whose owner chain ends in a def is predicted a method where extraction says function.
 // The predicted id is exact either way.
-// A head whose only declaration is an overload stub declares no symbol.
 // The minted owner chain must equal the requested one, so a head cannot mint outside its shells.
 func namePython(d Declaration) NameResult {
 	owner, err := namePythonContainer(d)
@@ -366,7 +370,7 @@ func namePython(d Declaration) NameResult {
 	}
 
 	for _, drop := range dropped {
-		if drop.DeclStart < headStart || errors.Is(drop.Err, errPythonStubOnly) {
+		if drop.DeclStart < headStart {
 			continue
 		}
 		reason := ""
@@ -1012,6 +1016,7 @@ func nameOwnerHint(d Declaration, message string) string {
 
 // nameCSharpContainer validates d's unit and owner chain and returns the owner's components.
 // Each component must be a C# identifier with an optional arity suffix and no type arguments.
+// The last, after at least one other, may be an extension block such as "extension(string)" instead.
 // That keeps braces, spaces and type arguments out of the synthesised shells' names.
 func nameCSharpContainer(d Declaration) ([]string, error) {
 	if _, err := glyph.Parse(glyph.CSharp, d.Unit+"#"); err != nil {
@@ -1020,8 +1025,18 @@ func nameCSharpContainer(d Declaration) ([]string, error) {
 	if d.Owner == "" {
 		return nil, nil
 	}
-	components := splitOutsideAngles(d.Owner)
-	for _, component := range components {
+	components := splitOutsideBrackets(d.Owner)
+	for i, component := range components {
+		if i > 0 && i == len(components)-1 && strings.HasSuffix(component, ")") {
+			parsed, err := glyph.Parse(glyph.CSharp, "global#C."+component+".m")
+			if err != nil {
+				return nil, fmt.Errorf("owner component %q is not an extension block: %w", component, err)
+			}
+			if len(parsed.Owner) != 2 || parsed.Owner[1] != component {
+				return nil, fmt.Errorf("owner component %q is not an extension block", component)
+			}
+			continue
+		}
 		_, suffix, generic := strings.Cut(component, "<")
 		if generic && strings.Trim(strings.TrimSuffix(suffix, ">"), ",") != "" {
 			return nil, fmt.Errorf("owner component %q carries type arguments; use an arity suffix such as Box<> or Dict<,>", component)
@@ -1034,15 +1049,15 @@ func nameCSharpContainer(d Declaration) ([]string, error) {
 	return components, nil
 }
 
-// splitOutsideAngles splits s on "." outside "<>".
-func splitOutsideAngles(s string) []string {
+// splitOutsideBrackets splits s on "." outside "<>", "()" and "[]".
+func splitOutsideBrackets(s string) []string {
 	var parts []string
 	depth, start := 0, 0
 	for i, r := range s {
 		switch r {
-		case '<':
+		case '<', '(', '[':
 			depth++
-		case '>':
+		case '>', ')', ']':
 			depth--
 		case '.':
 			if depth == 0 {
@@ -1103,26 +1118,39 @@ func checkMintedContainer(d Declaration, owner []string, sym Symbol) error {
 }
 
 // csharpShellSource builds the source the maker parses a C# head inside:
-// a namespace shell from unit (none for "global") and one class shell per owner component.
+// a namespace shell from unit (none for "global") and one shell per owner component.
+// An extension block component is shelled as that block.
+// Any other is shelled as a class, except that the last takes the type keyword innermost.
 // The head and then the completion are spliced into the innermost body.
 // An arity suffix on an owner component becomes a declared type-parameter list.
 // It returns the head's byte range in src, completion excluded.
-func csharpShellSource(unit string, owner []string, head, completion string) (src []byte, headStart, headEnd int) {
+func csharpShellSource(unit string, owner []string, innermost, head, completion string) (src []byte, headStart, headEnd int) {
 	var b strings.Builder
 	closers := 0
 	if unit != "global" {
 		b.WriteString("namespace " + unit + " {\n")
 		closers++
 	}
-	for _, component := range owner {
-		name, suffix, generic := strings.Cut(component, "<")
-		b.WriteString("class " + name)
+	for i, component := range owner {
+		declared, receiver, extension := strings.Cut(component, "(")
+		name, suffix, generic := strings.Cut(declared, "<")
+		switch {
+		case extension:
+		case i == len(owner)-1:
+			b.WriteString(innermost + " ")
+		default:
+			b.WriteString("class ")
+		}
+		b.WriteString(name)
 		if generic {
 			parameters := make([]string, strings.Count(suffix, ",")+1)
 			for i := range parameters {
 				parameters[i] = fmt.Sprintf("T%d", i+1)
 			}
 			b.WriteString("<" + strings.Join(parameters, ",") + ">")
+		}
+		if extension {
+			b.WriteString("(" + receiver)
 		}
 		b.WriteString(" {\n")
 		closers++

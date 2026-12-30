@@ -224,16 +224,42 @@ func checkCSharpParenGroup(input, group string) ([]string, error) {
 }
 
 // checkCSharpOwner validates each owner component as an identifier with an optional arity suffix or canonical type arguments.
+// The last component, after at least one other, may be an extension block instead.
 func checkCSharpOwner(input string, components []string) ([]string, error) {
 	if len(components) == 0 {
 		return nil, nil
 	}
-	for _, component := range components {
-		if err := checkCSharpGenericIdentifier(input, component); err != nil {
+	for i, component := range components {
+		check := checkCSharpGenericIdentifier
+		if i > 0 && i == len(components)-1 && strings.HasSuffix(component, ")") {
+			check = checkCSharpExtensionBlock
+		}
+		if err := check(input, component); err != nil {
 			return nil, err
 		}
 	}
 	return components, nil
+}
+
+// checkCSharpExtensionBlock validates component as an extension block:
+// "extension", an optional arity suffix, and the receiver parameter's canonical spelling in parentheses.
+func checkCSharpExtensionBlock(input, component string) error {
+	head, receiver, _ := cutCSharpParamList(component)
+	arity, ok := strings.CutPrefix(head, "extension")
+	if ok && arity != "" {
+		ok = len(arity) >= 2 && arity == "<"+strings.Repeat(",", len(arity)-2)+">"
+	}
+	if !ok {
+		return csharpError(input, ReasonMemberNotIdentifier, component)
+	}
+	params, err := checkCSharpParams(input, receiver)
+	if err != nil {
+		return err
+	}
+	if len(params) != 1 {
+		return csharpError(input, ReasonMemberNotIdentifier, component)
+	}
+	return nil
 }
 
 // checkCSharpName validates the member's last component.

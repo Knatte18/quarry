@@ -71,7 +71,11 @@ func TestResolve_Python(t *testing.T) {
 		target string
 		want   resolveSummary
 	}{
-		{"OverloadGroupResolvesToItsImplementation", "overloads#parse", resolveSummary{Status: StatusFound, Matches: []string{"pkgs/overloads.py:15"}}},
+		{
+			"OverloadStubsAndTheirImplementationAreMultipart", "overloads#parse",
+			resolveSummary{Status: StatusMultipart, Matches: []string{"pkgs/overloads.py:7", "pkgs/overloads.py:11", "pkgs/overloads.py:15"}},
+		},
+		{"OverloadStubsAloneAreMultipart", "stubs#only", resolveSummary{Status: StatusMultipart, Matches: []string{"pkgs/stubs.py:4", "pkgs/stubs.py:8"}}},
 		{
 			"PropertyAccessorsAreMultipart", "overloads#Temperature.celsius",
 			resolveSummary{Status: StatusMultipart, Matches: []string{"pkgs/overloads.py:20", "pkgs/overloads.py:24", "pkgs/overloads.py:28"}},

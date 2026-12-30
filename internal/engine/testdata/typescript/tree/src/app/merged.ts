@@ -44,3 +44,26 @@ export function Both(): void {}
 
 export const first = 1; /** Trails first. */
 export const second = 2;
+
+export abstract class Factory {
+  static create(): void {}
+  create(): void {}
+  build(): void {}
+  build(): void {}
+  static count = 0;
+  static count = 1;
+  static accessor made = 0;
+  protected abstract accessor /* the display label */ label: string;
+}
+
+export declare class Gadget {
+  size: number;
+}
+export declare function Gadget(): Gadget;
+
+/** Sums two numbers. */
+// Plain remark.
+// eslint-disable-next-line
+export function sum(a: number, b: number): number {
+  return a + b;
+}

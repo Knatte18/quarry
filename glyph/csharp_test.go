@@ -148,6 +148,13 @@ var csharpAccept = []acceptCase{
 		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"C"}, Name: "M", Params: []string{"scoped"}},
 	},
 	{
+		name: "operator in an extension block", input: "Ns#Ext.extension(Box).operator +(Box,Box)", section: "3",
+		want: Glyph{
+			Lang: CSharp, Unit: "Ns",
+			Owner: []string{"Ext", "extension(Box)"}, Name: "operator +", Params: []string{"Box", "Box"},
+		},
+	},
+	{
 		name: "namespace self form", input: "Ns#", section: "2",
 		want: Glyph{Lang: CSharp, Unit: "Ns"},
 	},
@@ -258,6 +265,14 @@ var csharpReject = []rejectCase{
 		reason: ReasonUnknownOperator, detail: ""},
 	{name: "checked form of an operator without one", lang: CSharp, input: "Ns#C.operator checked ==(C,C)",
 		reason: ReasonUnknownOperator, detail: "checked =="},
+	{name: "extension block receiver with a name", lang: CSharp, input: "Ns#Ext.extension(string s).Len",
+		reason: ReasonNonCanonicalType, detail: "string"},
+	{name: "extension block with a malformed arity", lang: CSharp, input: "Ns#Ext.extension<<>>(int).Len",
+		reason: ReasonMemberNotIdentifier, detail: "extension<<>>(int)"},
+	{name: "extension block with two receivers", lang: CSharp, input: "Ns#Ext.extension(int,int).Len",
+		reason: ReasonMemberNotIdentifier, detail: "extension(int,int)"},
+	{name: "extension block before the last owner", lang: CSharp, input: "Ns#Ext.extension(int).Inner.Len",
+		reason: ReasonMemberNotIdentifier, detail: "extension(int)"},
 	{name: "empty member component", lang: CSharp, input: "Ns#A..B",
 		reason: ReasonMemberEmptyComponent, detail: ""},
 	{name: "bare keyword component", lang: CSharp, input: "Ns#class",

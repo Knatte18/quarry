@@ -85,6 +85,13 @@ func TestRustFixture_TOC(t *testing.T) {
 			{u + "after_trailing", KindFunction, 191, 191, 191},
 			{u + "Prev.nested", KindMethod, 194, 196, 196},
 			{u + "Prev.beside", KindMethod, 197, 198, 198},
+			{u + "tests", KindType, 201, 202, 202},
+			{u + "remarked", KindFunction, 204, 206, 206},
+			{u + "spaced", KindFunction, 208, 210, 210},
+			{u + "documented", KindFunction, 213, 215, 215},
+			{u + "plain", KindFunction, 218, 218, 218},
+			{u + "Tail", KindType, 220, 220, 220},
+			{u + "last", KindFunction, 221, 221, 221},
 		})
 		if lib.Lossy || lib.Header != "Token model for the fixture crate." || lib.Language != "rust" || lib.Test || lib.Generated {
 			t.Errorf("lib.rs lossy/header/language/test/generated = %v/%q/%q/%v/%v; want false, the first paragraph of the crate doc, rust, false and false",
@@ -111,6 +118,9 @@ func TestRustFixture_TOC(t *testing.T) {
 			{u + "after_trailing", "pub fn after_trailing()", ""},
 			{u + "Prev.nested", "#[inline]\n    pub fn nested(&self)", "Nested."},
 			{u + "Prev.beside", "#[inline]\n    pub fn beside(&self)", "Beside."},
+			{u + "tests", "#[cfg(test)]\nmod tests", ""},
+			{u + "remarked", "#[inline]\npub fn remarked()", ""},
+			{u + "documented", "pub fn documented()", "Documented."},
 		}
 		for _, h := range heads {
 			sym := entrySymbol(t, lib, h.id)

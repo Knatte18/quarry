@@ -65,9 +65,19 @@ func TestResolve_CSharp(t *testing.T) {
 			"Ns#Q.M()", StatusMultipart, "", 2,
 		},
 		{
+			"PartialPropertyParts",
+			map[string]string{"q/q.cs": "namespace Ns;\npartial class Q {\n    partial int N { get; }\n    partial int N => 1;\n}\n"},
+			"Ns#Q.N", StatusMultipart, "", 2,
+		},
+		{
 			"NonPartialConditionalDuplicate",
 			map[string]string{"d/d.cs": "namespace Ns;\n#if X\nclass D {}\n#else\nclass D {}\n#endif\n"},
 			"Ns#D", StatusAmbiguous, "", 2,
+		},
+		{
+			"ExtensionMember",
+			map[string]string{"e/e.cs": "namespace Ns;\nstatic class E {\n    extension(string s) { public int Len() => 1; }\n}\n"},
+			"Ns#E.extension(string).Len()", StatusFound, "", 1,
 		},
 		{"UndeclaredNamespaceSelf", map[string]string{"s/shape.cs": shapeSource}, "Nope.Ns#", StatusNotFound, StatusNotFound, 0},
 		{"UndeclaredNamespaceMember", map[string]string{"s/shape.cs": shapeSource}, "Nope.Ns#X()", StatusNotFound, StatusNotFound, 0},

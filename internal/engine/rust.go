@@ -66,12 +66,14 @@ const (
 // A mod declaration without a body, use and extern crate declarations, macro invocations, an anonymous const _,
 // enum variants and struct and union fields are never minted.
 //
-// A span opens at the first outer attribute or outer doc comment of the run directly above the item, and the doc comments of that run are its doc.
+// A span opens at the first outer attribute or outer doc comment of the run above the item.
+// The doc comments of that run are its doc.
+// Plain comments and blank lines may stand within the run and between it and the item.
 // A doc comment or attribute that trails an earlier item on that item's line is no part of the run,
 // unless the item it belongs to starts on that line too.
 // The head runs from the run's first attribute, or the item itself when it has none, through the signature, up to the body:
 // a const or static through its type, an inline module through its name and a macro through its name.
-// A signature holds no doc comment, also one written between the attributes and the item.
+// A signature holds no comment written between the attributes and the item.
 //
 // An id that fails glyph.Parse is left out of the symbol slice and reported in the dropped list.
 // With unit "" every id fails.
@@ -274,7 +276,7 @@ func (w *rustWalker) mint(kind Kind, owners []string, name string, item *ts.Node
 		g.Owner = append([]string(nil), owners...)
 	}
 	id := g.String()
-	first, signatureStart, docs := rustLeadingRun(item)
+	first, signatureStart, comments := rustLeadingRun(item)
 	declStart, declEnd := int(signatureStart.StartByte()), int(item.EndByte())
 	if _, err := glyph.Parse(glyph.Rust, id); err != nil {
 		w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
@@ -283,15 +285,17 @@ func (w *rustWalker) mint(kind Kind, owners []string, name string, item *ts.Node
 
 	start, _ := Line(first)
 	_, end := Line(item)
-	docTexts := make([]string, len(docs))
-	for i, doc := range docs {
-		docTexts[i] = rustCommentText(doc, w.src)
+	var docTexts []string
+	for _, comment := range comments {
+		if rustOuterDoc(comment) {
+			docTexts = append(docTexts, rustCommentText(comment, w.src))
+		}
 	}
 	sym := Symbol{
 		Glyph:     g,
 		ID:        id,
 		Kind:      kind,
-		Signature: rustSignature(w.src, declStart, int(headEnd), docs),
+		Signature: rustSignature(w.src, declStart, int(headEnd), comments),
 		Doc:       strings.TrimSpace(strings.Join(docTexts, "\n")),
 		Start:     start,
 		SigEnd:    headEndLine,
@@ -307,17 +311,17 @@ func (w *rustWalker) mint(kind Kind, owners []string, name string, item *ts.Node
 	w.symbols = append(w.symbols, sym)
 }
 
-// rustSignature returns src[from:to] trimmed, with each of docs that starts inside it cut out.
-// A doc comment that has its lines to itself takes them with it, and one ahead of code on its line leaves that line's indentation,
-// so the lines of the signature keep theirs.
-func rustSignature(src []byte, from, to int, docs []*ts.Node) string {
+// rustSignature returns src[from:to] trimmed, with each of comments that starts inside it cut out.
+// A comment that has its lines to itself takes them with it.
+// One ahead of code on its line leaves that line's indentation.
+func rustSignature(src []byte, from, to int, comments []*ts.Node) string {
 	var signature strings.Builder
-	for _, doc := range docs {
-		start := int(doc.StartByte())
+	for _, comment := range comments {
+		start := int(comment.StartByte())
 		if start < from {
 			continue
 		}
-		end := start + len(strings.TrimRight(NodeText(doc, src), "\r\n"))
+		end := start + len(strings.TrimRight(NodeText(comment, src), "\r\n"))
 		blanks := start
 		for blanks > from && (src[blanks-1] == ' ' || src[blanks-1] == '\t') {
 			blanks--
@@ -338,25 +342,30 @@ func rustSignature(src []byte, from, to int, docs []*ts.Node) string {
 	return strings.TrimSpace(signature.String())
 }
 
-// rustLeadingRun reads the run of outer attributes and outer doc comments directly above item, each on the line after the one before.
+// rustLeadingRun reads the run above item, from its topmost outer attribute or outer doc comment down.
+// Plain comments and blank lines may stand between the run's nodes and below them.
 // A node that trails an earlier item's line, above the line item starts on, ends the run.
 // first is the run's first node, or item when the run is empty.
 // signatureStart is the run's first attribute, or item when the run holds none.
-// docs are the run's doc comments, in source order.
-func rustLeadingRun(item *ts.Node) (first, signatureStart *ts.Node, docs []*ts.Node) {
+// comments are the run's comments, doc comments and plain ones, in source order.
+func rustLeadingRun(item *ts.Node) (first, signatureStart *ts.Node, comments []*ts.Node) {
 	var run []*ts.Node
-	cur := item
-	for {
-		prev := cur.PrevSibling()
-		if prev == nil || (prev.Kind() != "attribute_item" && !rustOuterDoc(prev)) || rustLastRow(prev)+1 < int(cur.StartPosition().Row) {
+	// length is how much of run reaches up to its topmost attribute or doc comment.
+	length := 0
+	for prev := item.PrevSibling(); prev != nil; prev = prev.PrevSibling() {
+		attached := prev.Kind() == "attribute_item" || rustOuterDoc(prev)
+		if !attached && (!rustIsComment(prev) || rustInnerDoc(prev)) {
 			break
 		}
 		if rustLastRow(prev) < int(item.StartPosition().Row) && rustTrails(prev) {
 			break
 		}
 		run = append(run, prev)
-		cur = prev
+		if attached {
+			length = len(run)
+		}
 	}
+	run = run[:length]
 	slices.Reverse(run)
 
 	first, signatureStart = item, item
@@ -370,9 +379,9 @@ func rustLeadingRun(item *ts.Node) (first, signatureStart *ts.Node, docs []*ts.N
 			}
 			continue
 		}
-		docs = append(docs, n)
+		comments = append(comments, n)
 	}
-	return first, signatureStart, docs
+	return first, signatureStart, comments
 }
 
 // rustFunctionBodies names the bodies no Rust item is read from: the block of a function or method.
@@ -398,8 +407,8 @@ func rustOuterDoc(n *ts.Node) bool {
 	return rustIsComment(n) && n.ChildByFieldName("outer") != nil
 }
 
-// rustInOuterDoc reports whether leaf is a token of an outer doc comment.
-func rustInOuterDoc(leaf *ts.Node) bool {
+// rustInItemComment reports whether leaf is a token of an outer doc comment, or of a plain comment beside an item.
+func rustInItemComment(leaf *ts.Node) bool {
 	// The deepest token, the marker's own, sits two levels below its comment.
 	node := leaf
 	for range 3 {
@@ -408,6 +417,10 @@ func rustInOuterDoc(leaf *ts.Node) bool {
 		}
 		if rustOuterDoc(node) {
 			return true
+		}
+		if rustIsComment(node) {
+			parent := node.Parent()
+			return parent != nil && (parent.Kind() == "source_file" || parent.Kind() == "declaration_list")
 		}
 		node = node.Parent()
 	}

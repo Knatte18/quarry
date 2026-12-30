@@ -128,7 +128,7 @@ type Symbol struct {
 	End int `json:"end"`
 	// Signature is the verbatim source text from the declaration's first byte to the start of its
 	// body-bearing child, trimmed — never reformatted, never truncated.
-	// A Rust signature leaves out a doc comment written between the item's attributes and the item.
+	// A Rust signature leaves out a comment written between the item's attributes and the item.
 	Signature string `json:"signature"`
 	// Doc is the symbol's complete, untrimmed, delimiter-stripped docstring. An empty docstring is
 	// never emitted as "" — its absence is always signalled by omitting this key.
@@ -149,7 +149,7 @@ type Symbol struct {
 	// with no body at all and the body byte range is empty rather than absent. The span
 	// [DeclStart, BodyStart) is the same span SignatureCut is given, so a text comparison over the
 	// signature and a token comparison over it are over the same bytes by construction.
-	// Both leave out a Rust doc comment inside that span.
+	// Both leave out a Rust comment between the item's attributes and the item.
 	//
 	// The emitted key set is unchanged by this addition, which is what keeps this file's own header
 	// rule — every JSON tag here is the closed emitted key set — satisfied without a Shared Decision
@@ -157,11 +157,11 @@ type Symbol struct {
 	DeclStart int `json:"-"`
 	BodyStart int `json:"-"`
 	DeclEnd   int `json:"-"`
-	// Partial is true for a C# type or method carrying the partial modifier.
+	// Partial is true for a C# type or member carrying the partial modifier.
 	// It is JSON-hidden and read by the resolve verb's multipart rule.
 	Partial bool `json:"-"`
 	// Part is true for a Python def that is a part of an earlier declaration of its name in its scope.
-	// A property's setter is one.
+	// A property's setter is one, and so are an overload stub after the first and the implementation after the stubs.
 	// It is also true for every TypeScript declaration after the first of a name whose declarations in its file merge into one symbol,
 	// such as an overload after the first or a namespace merged with a class.
 	// It is JSON-hidden and read by the resolve verb's multipart rule.

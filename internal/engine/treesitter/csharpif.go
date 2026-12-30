@@ -254,11 +254,7 @@ func (r *csharpRewriter) blank(start, end int) {
 	if r.copied == nil {
 		r.copied = bytes.Clone(r.src)
 	}
-	for i := start; i < end; i++ {
-		if r.copied[i] != '\n' && r.copied[i] != '\r' {
-			r.copied[i] = ' '
-		}
-	}
+	blankBytes(r.copied, start, end)
 }
 
 // scan reads the tokens from index i on, starting at position p, and rewrites every conditional block it meets.
