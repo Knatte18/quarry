@@ -5,7 +5,7 @@ It names every symbol with one identifier, the glyph, spelled `unit#member`,
 such as `glyph#Parse` or `quarry#Repo.DeltaGit`.
 A glyph carries no file and no line: those are what quarry returns for it.
 
-Extraction is tree-sitter only, and covers five languages:
+Extraction is [tree-sitter](https://tree-sitter.github.io/tree-sitter/) only, and covers five languages:
 
 | language | extensions |
 |---|---|
@@ -132,3 +132,17 @@ Two packages are importable from other modules:
   `quarry.Open(root, quarry.WithGitRunner(run))` sends every git call they make through `run` instead,
   a `quarry.GitRunner` that takes the root and git's arguments and returns git's standard output.
   `quarry.Name` predicts glyphs for a batch of declarations and needs no repository.
+
+## Credits
+
+Quarry is built on [tree-sitter](https://tree-sitter.github.io/tree-sitter/),
+with thanks to the project and its contributors.
+It uses the Go binding [`go-tree-sitter`](https://github.com/tree-sitter/go-tree-sitter) and these grammars:
+
+- [`tree-sitter-go`](https://github.com/tree-sitter/tree-sitter-go)
+- [`tree-sitter-c-sharp`](https://github.com/tree-sitter/tree-sitter-c-sharp)
+- [`tree-sitter-python`](https://github.com/tree-sitter/tree-sitter-python)
+- [`tree-sitter-typescript`](https://github.com/tree-sitter/tree-sitter-typescript)
+- [`tree-sitter-rust`](https://github.com/tree-sitter/tree-sitter-rust)
+
+The binding and each of these grammars are under the MIT License.
