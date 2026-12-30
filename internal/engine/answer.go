@@ -256,11 +256,6 @@ type ResolveResult struct {
 	// directory, module or namespace is there and only the member is missing, not_found otherwise.
 	// This applies to a self glyph exactly as it does to a member glyph — a self glyph belongs to a
 	// unit too — so Unit is never suppressed for one.
-	//
-	// Contract gap: docs/glyph.md §2's external test unit and a real directory spelling the same
-	// string can both exist; unitDirs reports the collision as a bare bool with no notion of "unit
-	// directories", so which of the two this key promotes from is decided where the flag is read, not
-	// here.
 	Unit Status `json:"unit,omitempty"`
 	// Incomplete is set only on a member glyph's not_found with Unit found, never on a self glyph's answer.
 	// It holds the sorted repository-relative paths of the unit's files that could not be read or parsed whole.

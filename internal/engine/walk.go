@@ -86,8 +86,7 @@ func (r *Repo) visitTreeFiles(dirRel string, ig *ignoreSet, visit func(dirRel, b
 // become the unit "._test", which glyph.Parse accepts as a legal segment; root-level "_test" files
 // would then be emitted under a spellable unit while their non-test siblings in the same directory
 // are excluded as unspellable (the root's own unit is ""), an inconsistency with no upside. The
-// empty string keeps the whole root out uniformly instead, which is the same open gap
-// unitSpellable's doc comment records, not a second rule.
+// empty string keeps the whole root out uniformly instead: docs/glyph.md §2 gives the root no unit.
 func unitFor(dirRel, dirPkg, fileClause string) string {
 	if dirRel == "." {
 		return ""
@@ -109,9 +108,8 @@ func unitFor(dirRel, dirPkg, fileClause string) string {
 // one rule covers every rejection the alphabet makes: the repository root's empty unit, a "." or
 // ".." segment, and a segment holding a space, a backslash, or an ASCII control rune. Emitting
 // nothing is the honest answer to a name the contract cannot spell; the alternative would be
-// minting a unit spelling glyph.Parse itself rejects. What the repository root's own unit should
-// spell is an open gap in the identifier contract (docs/glyph.md §2), not something this engine
-// decides on the contract's behalf.
+// minting a unit spelling glyph.Parse itself rejects.
+// docs/glyph.md §2 gives the repository root no unit.
 //
 // For a unit whose own name carries a "#", the probe string unit+"#x" now carries two of them and
 // is rejected as ReasonMultipleSeparators where, before the resolve contract closed over the

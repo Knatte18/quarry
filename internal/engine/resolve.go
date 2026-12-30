@@ -45,12 +45,9 @@ import (
 // ".../foo_test" via unitFor, exactly as it would for the external-test sibling of a directory
 // literally named "foo/". An unconditional strip of the "_test" suffix would therefore send the
 // lookup into a "foo/" directory that need not exist, and one glyph string would silently name two
-// different units depending on which branch ran first. docs/glyph.md §2 gives the external test
-// unit its pseudo-path without saying what happens when a real directory spells the same string —
-// that is a gap in the identifier contract, not one this engine closes; quarry's chosen behaviour is
-// to check both and report the collision rather than pick one silently. Neither repository this
-// engine's tests run against has such a directory, which is exactly why this rule must be right by
-// construction rather than by test.
+// different units depending on which branch ran first.
+// docs/glyph.md §2 makes every match in such a unit ambiguous,
+// so both directories are checked and the collision is reported.
 func (r *Repo) unitDirs(unit string) (dirs []string, collision bool) {
 	if r.dirExists(unit) {
 		dirs = append(dirs, unit)

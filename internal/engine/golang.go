@@ -27,11 +27,10 @@ func (goStrategy) Language() string {
 // goBlank reports whether name is the blank identifier "_". A blank-named declaration names
 // nothing a plan could ever target, and giving every blank declaration in a package the one glyph
 // its bare name would produce would collapse them the way func init's shared id does, but without
-// init's defined multipart meaning. docs/glyph.md's identifier contract is silent on this point;
-// excluding the blank identifier from every kind this strategy extracts is quarry's own choice,
-// made so that every emitted id stays addressable. Every builder in this file that can see a
-// blank-named declaration — a function, a method, a type, a const, or a var — checks this before
-// building a Symbol for it.
+// init's defined multipart meaning.
+// docs/glyph.md §3 lists such declarations as not glyphed,
+// so every emitted id stays addressable.
+// Every builder in this file that can see a blank-named declaration checks this before building a Symbol for it.
 func goBlank(name string) bool {
 	return name == "_"
 }

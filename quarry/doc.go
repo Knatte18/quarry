@@ -1,5 +1,5 @@
 // Package quarry is the public Go facade over the extraction engine: the primary surface named by
-// docs/rewrite-plan.md §7 item 2. It exists because internal/engine cannot be imported from outside
+// docs/rewrite-plan.md §1. It exists because internal/engine cannot be imported from outside
 // this module, and this package is what lets Loomyard's own Go code, or any other importer, reach
 // the engine's typed results without a JSON round-trip.
 //
@@ -36,6 +36,6 @@
 // without a status word at all:
 // a payload rendered by the ordinary renderer, carrying only an error and a reason, and never the failure envelope.
 //
-// Per docs/rewrite-plan.md §10's phase-1 non-goals, this package holds no cache, no parser pool, and
+// Per the non-goals of docs/rewrite-plan.md §9, this package holds no cache, no parser pool, and
 // no state beyond the repository root and the git runner it was opened with.
 package quarry

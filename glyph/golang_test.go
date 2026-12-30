@@ -40,7 +40,7 @@ var goAccept = []acceptCase{
 		want: Glyph{Lang: Go, Unit: "cmd/lyx", Name: "run"},
 	},
 	{
-		name: "package-level function, deep unit", input: "internal/shedrecipe#Lookup", section: "7",
+		name: "package-level function, deep unit", input: "internal/shedrecipe#Lookup", section: "",
 		want: Glyph{Lang: Go, Unit: "internal/shedrecipe", Name: "Lookup"},
 	},
 	{

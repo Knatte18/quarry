@@ -18,7 +18,7 @@ Extraction is tree-sitter only, and covers five languages:
 Every answer reads the source as it is at that moment: there is no daemon, index or cache.
 Quarry reads code; it never edits it.
 
-The latest release is `v0.6.0`.
+Each release is a `v*` tag; `git tag --list 'v*' --sort=-version:refname` lists them, newest first.
 Version 1, with its seven-verb CLI, its MCP server and its language-server layer, is frozen on branch `v1-final`;
 nothing is merged from it.
 
@@ -27,9 +27,9 @@ nothing is merged from it.
 - [`docs/glyph.md`](docs/glyph.md) — the glyph contract: each language's alphabet for units and members.
 - [`docs/rewrite-plan.md`](docs/rewrite-plan.md) — what quarry is and why:
   the queries, the output envelope and the decisions behind them.
-- [`docs/roadmap.md`](docs/roadmap.md) — what happens next.
+- [`docs/roadmap.md`](docs/roadmap.md) — what may come next, and the check before a release.
 - [`docs/toc-docstring-association.md`](docs/toc-docstring-association.md) —
-  how each language's extractor finds a declaration's doc comment.
+  the parse-tree shapes each language's extractor reads: symbols, docs, signatures and file headers.
 
 ## Building
 
@@ -91,19 +91,28 @@ A path target is relative to the working directory, or to the root when `--root`
 an `enclose` location's path is relative to the repository root.
 The repository root is the nearest directory upward holding a `.git` file or directory, unless `--root` names one.
 
-Output is JSON by default, and `--text` selects a lossless text view.
-The exit code is 0 for an answer, 1 for a negative answer such as `not_found` or `ambiguous`,
-2 for a usage error and 3 for an internal error.
+Output is JSON by default, and `--text` selects a lossless text view on every verb but `enclose`.
+
+| exit code | meaning |
+|---|---|
+| 0 | an answer |
+| 1 | a negative answer, such as `not_found` or `ambiguous` |
+| 2 | a usage error, or a revision git does not know |
+| 3 | an internal error |
+
 `delta` and `enclose` exit 0 whenever they return a payload,
 even when an `enclose` location is rejected or a `delta` entry carries an error.
 
 `resolve`, `expand` and `name` write a negative answer as a payload on standard output,
 carrying its status word or, for a rejected `resolve` glyph or `name` declaration, an `error` and a `reason`.
 Some exit-1 cases write the failure envelope, `{"ok":false,"error":...}`, to standard output instead:
-a `toc` or `glyphs` target that is not found,
-a `toc`, `glyphs` or `delta` target outside the repository,
-and an `expand` glyph that is malformed or names something other than a type.
+
+- a `toc` or `glyphs` target that is not found;
+- a `toc`, `glyphs` or `delta` target outside the repository;
+- an `expand` glyph that is malformed or names something other than a type.
+
 A usage or internal error writes the envelope too.
+The same message goes to standard error.
 
 ## Go API
 
@@ -112,7 +121,8 @@ Two packages are importable from other modules:
 - `github.com/Knatte18/quarry/glyph` parses and prints glyphs.
   It is pure Go with no cgo and no dependencies.
   `glyph.Parse(lang, s)` checks a string against one language's alphabet,
-  and `glyph.Self` builds the glyph that names a whole unit or file.
+  `glyph.Self` builds the glyph that names a whole unit or file,
+  and `Glyph.UnitPath` gives a Go, TypeScript or Rust glyph's path.
 - `github.com/Knatte18/quarry/quarry` is the facade over the engine, returning the typed answers the CLI renders.
   `quarry.Open(root)` takes an absolute repository root and does no discovery of its own.
   The `Repo` it returns answers `TOC`, `Glyphs`, `Resolve`, `Expand`, `Delta` and `Enclose`;
