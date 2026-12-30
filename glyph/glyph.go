@@ -25,8 +25,10 @@ const Python Language = "python"
 const TypeScript Language = "typescript"
 
 // Rust is the Language of the Rust alphabet: units are repository-relative file paths ending in ".rs".
-// Its members are dotted owner chains that may hold one trait qualifier with generic arguments,
-// and a macro's name ends in "!"; a member never carries a parameter list.
+// Its members are dotted owner chains.
+// In one, an impl's self type and its trait qualifier may each carry generic arguments,
+// and the self type of a trait impl may be a reference such as "&Token".
+// A macro's name ends in "!", and a member never carries a parameter list.
 const Rust Language = "rust"
 
 // Glyph is the parsed form of a glyph string: a symbol's unit and member, split into their
@@ -40,7 +42,8 @@ type Glyph struct {
 	// namespace, or the TypeScript or Rust file, per docs/glyph.md §2.
 	Unit string
 	// Owner is the enclosing chain, outermost first, and is nil for a package-level or module-level name.
-	// A Rust trait qualifier with its generic arguments is one component.
+	// A Rust self type or trait qualifier with its generic arguments is one component.
+	// So is a Rust reference such as "&mut Token".
 	// So is a C# extension block with its receiver type.
 	Owner []string
 	// Name is the symbol's own name.

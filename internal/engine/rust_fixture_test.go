@@ -60,6 +60,9 @@ func TestRustFixture_TOC(t *testing.T) {
 			{u + "T.Visitor.Output", KindType, 93, 93, 93},
 			{u + "T.Visitor.DEPTH", KindConst, 94, 94, 94},
 			{u + "T.Visitor.visit", KindMethod, 95, 95, 95},
+			{u + "&Token.Visitor.Output", KindType, 99, 99, 99},
+			{u + "&Token.Visitor.DEPTH", KindConst, 100, 100, 100},
+			{u + "&Token.Visitor.visit", KindMethod, 101, 101, 103},
 			{u + "parse", KindFunction, 106, 109, 111},
 			{u + "platform", KindFunction, 113, 114, 116},
 			{u + "platform", KindFunction, 118, 119, 121},
@@ -127,6 +130,27 @@ func TestRustFixture_TOC(t *testing.T) {
 			if sym.Signature != h.signature || sym.Doc != h.doc {
 				t.Errorf("%s signature/doc = %q/%q; want %q/%q", h.id, sym.Signature, sym.Doc, h.signature, h.doc)
 			}
+		}
+
+		impls := entryByName(t, pythonFixtureDir(t, root, "src").Files, "impls.rs")
+		const v = "src/impls.rs#"
+		assertSymbolRows(t, impls, []symbolRow{
+			{v + "Slot", KindType, 3, 3, 3},
+			{v + "Slot<u8>.empty", KindMethod, 6, 6, 6},
+			{v + "Slot<String>.empty", KindMethod, 10, 10, 10},
+			{v + "Slot.get", KindMethod, 14, 14, 14},
+			{v + "Slot<u8>.Display.fmt", KindMethod, 18, 18, 18},
+			{v + "Pair<T,u8>.swap", KindMethod, 22, 22, 22},
+			{v + "Buf.len", KindMethod, 26, 26, 26},
+			{v + "&mut Slot<u8>.Display.fmt", KindMethod, 30, 30, 30},
+			{v + "COUNT", KindVar, 37, 38, 38},
+			{v + "NAMES", KindVar, 40, 41, 41},
+			{v + "local", KindType, 44, 44, 46},
+			{v + "local.DEPTH", KindVar, 45, 45, 45},
+			{v + "scoped", KindFunction, 52, 52, 54},
+		})
+		if count := entrySymbol(t, impls, v+"COUNT"); count.Signature != "static COUNT: Cell<u32>" || count.Doc != "Calls so far." {
+			t.Errorf("COUNT signature/doc = %q/%q; want static COUNT: Cell<u32> and its doc comment", count.Signature, count.Doc)
 		}
 	})
 
@@ -389,6 +413,10 @@ func TestResolve_Rust(t *testing.T) {
 		{"TraitQualifiedMethodIsFound", lib + "#Token.Display.fmt", resolveSummary{Status: StatusFound, Matches: []string{lib + ":30"}}},
 		{"QualifierWithGenericArgumentsIsFound", lib + "#Error.From<io::Error>.from", resolveSummary{Status: StatusFound, Matches: []string{lib + ":72"}}},
 		{"BlanketImplIsOwnedByItsTypeParameter", lib + "#T.Visitor.visit", resolveSummary{Status: StatusFound, Matches: []string{lib + ":95"}}},
+		{"ConcreteArgumentsKeepImplsApart", "src/impls.rs#Slot<u8>.empty", resolveSummary{Status: StatusFound, Matches: []string{"src/impls.rs:6"}}},
+		{"ReferenceImplIsFound", lib + "#&Token.Visitor.visit", resolveSummary{Status: StatusFound, Matches: []string{lib + ":101"}}},
+		{"ThreadLocalStaticIsFound", "src/impls.rs#local.DEPTH", resolveSummary{Status: StatusFound, Matches: []string{"src/impls.rs:45"}}},
+		{"StaticInAnotherMacroIsNotFound", "src/impls.rs#HIDDEN", resolveSummary{Status: StatusNotFound, Unit: StatusFound}},
 		{"MacroInInlineModuleIsFound", lib + "#x.helper!", resolveSummary{Status: StatusFound, Matches: []string{lib + ":144"}}},
 		{"ImplInAnotherFileIsThatFilesGlyph", "src/other.rs#Token.extra", resolveSummary{Status: StatusFound, Matches: []string{"src/other.rs:4"}}},
 		{"ModRsIsAUnitOfItsOwn", "src/parser/mod.rs#Lexer", resolveSummary{Status: StatusFound, Matches: []string{"src/parser/mod.rs:1"}}},
@@ -445,7 +473,7 @@ func TestResolve_RustBesideOtherAlphabets(t *testing.T) {
 	t.Run("RustUnitTakesRustsRejectionReason", func(t *testing.T) {
 		t.Parallel()
 		reasons := map[string]glyph.Reason{
-			"src/a.rs#Ring<T>.push": glyph.ReasonMemberTypeParams,
+			"src/a.rs#Ring.push<T>": glyph.ReasonMemberTypeParams,
 			"a.rs#Lexer.r#type":     glyph.ReasonRawIdentifier,
 		}
 		for target, want := range reasons {
@@ -470,6 +498,8 @@ func TestExpand_Rust(t *testing.T) {
 	}{
 		{"TypeListsInherentAndTraitQualifiedItemsOfItsFile", u + "Token", [2]int{10, 12},
 			[]string{u + "Token.new", u + "Token.WIDTH", u + "Token.type", u + "Token.Display.fmt"}},
+		{"TypeListsImplsWithConcreteArguments", "src/impls.rs#Slot", [2]int{3, 3},
+			[]string{"src/impls.rs#Slot<u8>.empty", "src/impls.rs#Slot<String>.empty", "src/impls.rs#Slot.get", "src/impls.rs#Slot<u8>.Display.fmt"}},
 		{"StructWithWhereClause", u + "Pair", [2]int{35, 38}, nil},
 		{"TraitListsItsItems", u + "Visitor", [2]int{83, 83},
 			[]string{u + "Visitor.Output", u + "Visitor.DEPTH", u + "Visitor.visit", u + "Visitor.done"}},

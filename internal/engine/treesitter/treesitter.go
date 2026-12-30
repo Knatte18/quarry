@@ -86,6 +86,12 @@ func Languages() []string {
 // its class keyword starts where the source holds the word extension.
 // The class has no parameter list when the block's receiver has no name.
 //
+// The grammar named "rust" gives a macro call's arguments as unparsed tokens.
+// It therefore parses a copy of a src that holds a thread_local! call at the top of the file or of an inline module body.
+// In the copy, the call's statics are items beside the call's neighbours.
+// A let declaration stands where the call's path is, and a ";" where each of its delimiters is.
+// A last static written without a ";" therefore ends at the closing delimiter.
+//
 // The rules below apply only when src does not parse whole.
 // fn then gets the tree of a copy whose offsets still match src.
 //
@@ -143,10 +149,10 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	root := tree.RootNode()
 	lost := false
 	for _, repair := range repairs[lang] {
-		if !root.HasError() {
-			break
+		if !root.HasError() && !repair.wholeToo {
+			continue
 		}
-		rewritten, loses := repair(root, parsed)
+		rewritten, loses := repair.rewrite(root, parsed)
 		if rewritten == nil {
 			continue
 		}
@@ -160,20 +166,29 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	return fn(root, lost || root.HasError())
 }
 
-// repair returns a copy of src, of the same length, without some syntax src's grammar cannot parse.
-// It returns nil when src holds none.
-// root is the root of src's parse.
-// lost reports that a declaration of src may be missing from the copy.
-type repair func(root *ts.Node, src []byte) (rewritten []byte, lost bool)
+// repair removes from a source some syntax its grammar cannot read.
+type repair struct {
+	// rewrite returns a copy of src, of the same length, without that syntax, and nil when src holds none.
+	// root is the root of src's parse.
+	// lost reports that a declaration of src may be missing from the copy.
+	rewrite func(root *ts.Node, src []byte) (rewritten []byte, lost bool)
+	// wholeToo is set when the grammar passes over the syntax without a parse error,
+	// so the repair is tried on a source that parses whole too.
+	wholeToo bool
+}
 
-// repairs holds, per grammar name, the repairs tried in turn on a source that does not parse whole.
+// repairs holds, per grammar name, the repairs tried in turn on a source.
 var repairs = map[string][]repair{
 	"csharp": {
-		func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpNullAssignments(src), false },
-		func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpDirectives(src) },
+		{rewrite: func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpNullAssignments(src), false }},
+		{rewrite: func(_ *ts.Node, src []byte) ([]byte, bool) { return rewriteCSharpDirectives(src) }},
 	},
-	"typescript": {repairTypeScriptAccessors},
-	"tsx":        {repairTypeScriptAccessors},
+	"typescript": {{rewrite: repairTypeScriptAccessors}},
+	"tsx":        {{rewrite: repairTypeScriptAccessors}},
+	"rust": {{
+		rewrite:  func(root *ts.Node, src []byte) ([]byte, bool) { return rewriteRustThreadLocals(root, src), false },
+		wholeToo: true,
+	}},
 }
 
 // repairTypeScriptAccessors is the repair that blanks the accessor keywords the TypeScript grammars take for a name.

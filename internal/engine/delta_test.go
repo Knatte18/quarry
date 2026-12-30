@@ -681,12 +681,19 @@ func TestDelta_CreatedDeletedModified(t *testing.T) {
 			}
 		})
 
-		t.Run("RenamedMacroIsExactTier", func(t *testing.T) {
+		t.Run("RenamedMacroAndThreadLocalStaticAreExactTier", func(t *testing.T) {
 			before := "macro_rules! one {\n    () => { 1 };\n}\n"
 			after := "macro_rules! uno {\n    () => { 1 };\n}\n"
 			ans := mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
 			if !renamedContains(ans.Renamed, "src/x.rs#one!", "src/x.rs#uno!") {
 				t.Errorf("Renamed = %+v; want src/x.rs#one! renamed to src/x.rs#uno!", ans.Renamed)
+			}
+
+			before = "thread_local!(static ONE: u8 = 1);\n"
+			after = "thread_local! {\n    static UNO: u8 = 1\n}\n"
+			ans = mustDelta(t, []DeltaEntry{{Path: "src/x.rs", Before: []byte(before), After: []byte(after)}})
+			if !renamedContains(ans.Renamed, "src/x.rs#ONE", "src/x.rs#UNO") {
+				t.Errorf("Renamed = %+v; want src/x.rs#ONE renamed to src/x.rs#UNO", ans.Renamed)
 			}
 		})
 	})

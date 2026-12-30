@@ -50,6 +50,8 @@ Glyphs are case-sensitive and each symbol has exactly one glyph. No short form, 
 | `src/app/cart.ts#` | TypeScript | the file `src/app/cart.ts` itself |
 | `src/ring.rs#Ring.push` | Rust | method `push` in an `impl` block of `Ring`, file `src/ring.rs` |
 | `src/token.rs#Token.Display.fmt` | Rust | method `fmt` in `impl Display for Token` |
+| `src/token.rs#&Token.Display.fmt` | Rust | method `fmt` in `impl Display for &Token` |
+| `src/slot.rs#Slot<u8>.empty` | Rust | function `empty` in `impl Slot<u8>` |
 | `src/ring.rs#` | Rust | the file `src/ring.rs` itself |
 | `Loomyard.Engine.Layout#Renderer.Draw(int)` | C# | the `Draw` overload taking one `int` |
 | `Loomyard.Engine.Layout#Renderer.Title` | C# | property `Title` |
@@ -218,26 +220,37 @@ Declarations TypeScript merges into one symbol share one glyph and resolve `mult
 `mod.name` for one in an inline `mod` body;
 `Owner.name` for an item of a trait or an `impl` block.
 The owner chain runs outermost first through inline modules, traits and impl self types: `src/lib.rs#x.Parser.parse`, `src/ring.rs#Ring.push`.
-An `impl` block's items are owned by its self type, the last segment of the type's path with its generic arguments dropped:
+An `impl` block's items are owned by its self type, the last segment of the type's path.
+The self type drops its generic arguments when each is a lifetime or the bare name of a type or const parameter the `impl` declares:
 `impl<T> crate::buf::Ring<T>` owns its items as `Ring`.
+Otherwise it keeps the whole list in its canonical spelling, parameters included:
+`impl Slot<u8>` owns its items as `Slot<u8>`, `impl<T> Pair<T, u8>` as `Pair<T,u8>`, and `impl<T> Slot<Vec<T>>` as `Slot<Vec<T>>`.
+A parameter kept this way is spelled as written, so `src/a.rs#Pair<T,u8>.swap` renames with it.
+The spelling follows from the `impl` header alone, never from what else the file declares.
 A trait impl appends the trait, the last segment of its path, as a qualifier after the self type: `src/token.rs#Token.Display.fmt`.
-The qualifier keeps its generic arguments in their canonical spelling, `src/a.rs#Error.From<io::Error>.from`, which keeps `From<io::Error>` and `From<ParseIntError>` apart.
-A qualifier is only ever the second-to-last component, after at least one owner;
+The self type follows the same rule there: `impl Display for Slot<u8>` gives `src/a.rs#Slot<u8>.Display.fmt`.
+The qualifier always keeps its generic arguments in their canonical spelling, `src/a.rs#Error.From<io::Error>.from`, which keeps `From<io::Error>` and `From<ParseIntError>` apart.
+A trait impl on a reference has the reference in its self type, without its lifetime:
+`impl Display for &Token` gives `src/token.rs#&Token.Display.fmt`, and `impl Display for &'a mut Token` gives `src/a.rs#&mut Token.Display.fmt`.
+Generic arguments stand only in the two components before the name, the self type and the qualifier;
 a `<` in any other component is rejected, with the bare name as the fix.
+A `&` stands only at the start of a self type that a qualifier follows, since Rust allows an impl on a reference only for a trait.
 The canonical spelling, `CanonicalRustType` (§6), removes comments and whitespace except one space between two adjacent words,
 removes every lifetime with the `,` or `+` that joins it, removes a `for<...>` binder and a `<>` list left empty,
 spells a raw identifier without its `r#`, and keeps everything else as the source writes it:
 `From<&'a str>` is `From<&str>`, and `From<fn() -> u8>` is `From<fn()->u8>`.
-`Parse` rejects a qualifier not in this spelling and names the canonical spelling as the fix.
+`Parse` rejects a self type or a qualifier not in this spelling and names the canonical spelling as the fix.
+It reads no source, so it accepts `src/a.rs#Ring<T>.push`, which only an `impl` that declares no parameter `T` gives.
 A blanket `impl<T: Bound> Tr for T` is owned by `T` as written, so `src/a.rs#T.Tr.method` renames with the type parameter.
-An impl on a type that is not a type path, such as a reference, a slice or a tuple, has no glyphs.
+An impl on a type that is neither a type path nor a reference to one, such as a slice, a tuple, `&[u8]` or `&&Token`, has no glyphs.
 An impl in another file than its type keeps its items in its own file's unit.
+A static in a `thread_local!` call is named as one standing in the call's place: `src/a.rs#COUNT`, `src/lib.rs#x.COUNT`.
 A `macro_rules!` macro's name ends in `!`, and only the last component may: `src/a.rs#vec_of!`, `src/lib.rs#x.helper!`.
 A raw identifier is never part of a glyph, since Rust reads `r#type` and `type` as one identifier:
 `src/a.rs#Lexer.type` is the glyph, and `src/a.rs#Lexer.r#type` is rejected with the bare spelling as the fix.
 Every unit segment follows §2 and every member component is an identifier: a letter or `_`, then letters, digits and `_`, and not `_` alone.
 Reserved words are identifiers, since a raw identifier admits them.
-No parentheses and no type parameters on a name: `src/a.rs#run()` and `src/a.rs#Ring<T>.push` are rejected.
+No parentheses and no type parameters on a name: `src/a.rs#run()` and `src/a.rs#Ring.push<T>` are rejected.
 Rust has no overloading and no merging, so several declarations of one glyph are `ambiguous` (§5).
 
 **C#.** `Type.Name` for members, nested types chain, `Outer.Inner.Name`. **A method, constructor,
@@ -327,7 +340,7 @@ Which declarations get a glyph:
 | Go | package-level `func`, `type`, `const`, `var`; methods; interface methods | struct fields, local declarations, declarations named `_` |
 | Python | `class`, `def` and `async def` at module level, in a class and in a def, nested defs and overload stubs included, through compound-statement blocks | assignments, class-level attributes, lambdas, comprehensions, `type` statements |
 | TypeScript | `class`, `interface`, `type`, `enum`, `namespace` and `module` named by an identifier or a dotted name, functions and function signatures, and `const`, `let` and `var` declarators named by an identifier, at the top of a file or in a namespace body; methods, constructors, accessors and fields of a class, method and property signatures of an interface, and enum members, named by an identifier | declarations inside function bodies and non-namespace blocks, destructuring declarators, class and object expression members, object-literal type members, call, construct and index signatures, constructor parameter properties, private-name, computed, string and numeric member names, an anonymous `export default`, and `declare module "x"` and `declare global` blocks |
-| Rust | `struct`, `enum`, `union`, `trait`, `type` alias and inline `mod` with a body, functions and function signatures, `const`, `static` and `macro_rules!` macros, at the top of a file, in an inline module body or in an `extern` block; functions, function signatures, associated `const` and associated types of a trait body or an `impl` block | declarations inside function bodies and other blocks, items generated by macro invocations, `mod x;` without a body, `use` and `extern crate` declarations, enum variants, struct and union fields, an anonymous `const _`, and the items of an impl whose self type is not a type path |
+| Rust | `struct`, `enum`, `union`, `trait`, `type` alias and inline `mod` with a body, functions and function signatures, `const`, `static` and `macro_rules!` macros, at the top of a file, in an inline module body or in an `extern` block; functions, function signatures, associated `const` and associated types of a trait body or an `impl` block; the statics of a `thread_local!` call at the top of a file or in an inline module body | declarations inside function bodies and other blocks, items in or generated by any other macro call, `mod x;` without a body, `use` and `extern crate` declarations, enum variants, struct and union fields, an anonymous `const _`, and the items of an impl whose self type is neither a type path nor a reference to one |
 | C# | types at any nesting depth (class, struct, interface, enum, record, record struct, delegate); methods, finalizers, instance, static and primary constructors, properties and a record's positional parameters, fields (one per declarator), constants and enum members, events, indexers, operators and conversion operators, the members of a C# 14 `extension` block included | locals, lambdas, local functions, accessors, an `extension` block itself, a class or struct primary constructor's parameters, and any member declared in a namespace body or the compilation unit outside a type |
 
 A Go parse error lying wholly inside the block body of a function, method or function literal, whose own braces parsed,
@@ -374,6 +387,9 @@ A parse error lying wholly inside the block body of a function or method, whose 
 since no glyph comes from such a body; any other parse error makes the file `lossy`.
 A path the unit alphabet cannot spell, and a minted id that does not parse, make it `lossy` too.
 A macro invocation's arguments and a `macro_rules!` definition's rules are token trees to the grammar, so unexpanded macro syntax raises no parse error.
+A `thread_local!` call, also spelled `std::thread_local!` or `::std::thread_local!`, is the exception:
+the grammar parses a copy in which its statics stand as items, with every offset unmoved,
+so a parse error in one makes the file `lossy` as in any other static.
 The pinned grammar, tree-sitter-rust v0.24.2, cannot parse `safe fn` or `safe static` in an `extern` block,
 so a file writing one is `lossy`.
 
@@ -470,9 +486,12 @@ A Rust glyph needs no listing either: a lookup parses the one named file and not
 A unit is found when its file counts (§2), and a file that does not count is answered as for TypeScript.
 Rust has no declaration merging, so a Rust glyph is never `multipart`: it answers `found`, `ambiguous` or `not_found`.
 An item repeated in one file under different `#[cfg]` attributes is `ambiguous`.
-So is a method name declared by two impls whose self types or traits spell one glyph, because they differ only in a path prefix or in generic arguments:
+So is a method name declared by two impls whose self types and traits spell one glyph,
+because they differ only in a path prefix, a lifetime or the bounds on a parameter:
 `impl a::Ring` and `impl b::Ring` both own `Ring.push`.
 `expand` of a type, a trait or an inline module lists the members declared in that file only, trait-qualified ones included.
+A type's members include those of its impls with concrete generic arguments, so `Slot` lists `Slot<u8>.empty`,
+but not those of an impl on a reference to it.
 
 | status | meaning |
 |---|---|
@@ -630,14 +649,17 @@ Otherwise it tries these shells, and answers from the first that parses without 
 The order follows Rust's lint-enforced naming convention for the innermost owner.
 An owner whose first character is a lower-case letter or `_` is tried with the module shell first, then the impl shell and the trait-impl shell.
 Any other owner is tried with the impl shell, the trait-impl shell and then the module shell.
-It answers `invalid_container` for a unit that is not a Rust unit, for an owner component that is not an identifier or a canonical qualifier,
-for a qualifier owner anywhere but last,
+It answers `invalid_container` for a unit that is not a Rust unit, for an owner chain §3 does not spell, such as one with generic arguments ahead of its last two components or a reference with no trait after it,
 and when a head mints its declarations only outside the requested owner;
 `several_declarations` for a head that declares several;
 `parse` when no shell parses;
 and `no_declaration` when no shell mints a glyphed declaration.
 Owner `Token`, head `fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result` and unit `src/a.rs` give `src/a.rs#Token.fmt`, kind `method`;
 owner chain `Error.From<io::Error>` and head `fn from(e: io::Error) -> Self` give `src/a.rs#Error.From<io::Error>.from`.
+Owner `Slot<u8>` is shelled as `impl Slot<u8> { }`, and owner chain `&Token.Display` as `impl Display for &Token { }`.
+No shell declares a type parameter, so an owner's generic arguments are read as concrete:
+the owner of an item in `impl<T> Slot<T>` is given as `Slot`.
+A head that is a whole `thread_local!` call with one static gives that static's glyph.
 Bound: the naming convention is a lint, not a rule, and no shell builds a trait body.
 A `fn` head under a CamelCase module owner is predicted `method` where extraction says `function`,
 one under a snake_case type owner is predicted `function` where extraction says `method`,
@@ -656,6 +678,7 @@ The repository root cannot be addressed by `resolve` at all: a lone `#` fails as
 a `.` segment is rejected as a dot segment. `toc` on the root remains the way to ask what is there.
 
 `expand` of a type lists its members: every symbol of the unit whose owner chain starts with the type's own chain followed by its name, so `Ns#Outer.Inner` lists the members of the nested type and never those of a top-level `Inner`.
+A Rust owner is compared without its generic arguments, so `Slot` lists `Slot<u8>.empty`.
 A Python class's members include the defs nested in its methods.
 Its head runs from its span's start to the line of the colon, and its signature from `class` through that colon.
 A C# type's head is its declaration through its base list and constraints, and the whole declaration when it has no body.
@@ -715,7 +738,7 @@ when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` takes each Rust entry's unit from its path on each side, with no listing, and ignores a unit the caller supplies for it.
 A side is lossy when its record would be for its parse, for its path or for an id that does not parse.
 Its exact rename tier substitutes the identifier, without a macro's `!`, and its evidence tier pairs symbols with the same unit, owner chain and kind and a different name.
-A renamed file, a renamed owner and a changed trait qualifier change the glyph, so each affected symbol reports a delete and a create.
+A renamed file, a renamed owner, a changed trait qualifier and a changed concrete argument of a self type change the glyph, so each affected symbol reports a delete and a create.
 
 A `.cs` file is enclosed on the working tree and at a revision like a Go file, and a line outside every member answers `not_found` with the file's path self glyph as `unit` when the Go unit alphabet spells the path, and with no `unit` when it does not.
 `delta` extracts a `.cs` file's symbols with their own namespaces as units, so a unit the caller supplies for a `.cs` entry is ignored, and a side holding a declaration that got no glyph is reported lossy.
@@ -748,7 +771,7 @@ The measured cost of a lookup is the performance note in `docs/rewrite-plan.md` 
   `ParseError`, which every failed `Parse` returns, with a `Reason` from the closed list `Reasons`;
   `CanonicalCSharpType(s string) string`, the canonical spelling of §3 for one parameter type,
   total and idempotent; and
-  `CanonicalRustType(s string) string`, the canonical spelling of §3 for a trait qualifier's generic arguments or a type,
+  `CanonicalRustType(s string) string`, the canonical spelling of §3 for a type or for the generic arguments of a self type or a trait qualifier,
   likewise total and idempotent. `Parse` is the syntactic
   check: it reads no source and accepts exactly the alphabet of `lang`. The string form is
   canonical; the struct is a view of it.

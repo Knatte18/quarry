@@ -33,7 +33,8 @@ type Declaration struct {
 	// Owner is the dotted owner chain in glyph spelling.
 	// A C# member's is like "Outer.Box<>", or like "Ext.extension(string)" with an extension block last.
 	// A Python def's or class's is like "Outer.Inner", and a TypeScript member's is like "Shop.Cart".
-	// A Rust item's is like "Token" or "Error.From<io::Error>", with a trait qualifier last.
+	// A Rust item's is like "Token" or "Slot<u8>".
+	// With a trait qualifier last it is like "Error.From<io::Error>" or "&Token.Display".
 	// A Go declaration carries no owner: a Go method states its receiver in the head.
 	Owner string
 	// Decl is the declaration head, verbatim.
@@ -742,6 +743,7 @@ func typeScriptTrailingCommentStart(head string) int {
 // one under a snake_case type owner a function where extraction says method,
 // and one under a trait owner gets the kind an impl would mint.
 // The predicted id is exact either way.
+// An owner's generic arguments are read as concrete, since no shell declares a type parameter.
 func nameRust(d Declaration) NameResult {
 	owner, err := nameRustContainer(d)
 	if err != nil {
@@ -817,8 +819,10 @@ func nameGlyphFailure(d Declaration, err error) NameResult {
 }
 
 // nameRustContainer validates d's unit as a Rust unit and returns the owner chain's components.
-// Each component must be an identifier, except that the last, after at least one other, may be a trait qualifier
-// in its canonical spelling, which keeps braces and spaces out of the shells' names.
+// Each component must be an identifier.
+// The last two may also carry generic arguments in their canonical spelling.
+// The second-to-last, a trait impl's self type, may be a reference.
+// That keeps a head's own braces and items out of the shells' names.
 func nameRustContainer(d Declaration) ([]string, error) {
 	if _, err := glyph.Parse(glyph.Rust, d.Unit+"#"); err != nil {
 		return nil, fmt.Errorf("unit %q is not a Rust unit: %w", d.Unit, err)
@@ -828,7 +832,7 @@ func nameRustContainer(d Declaration) ([]string, error) {
 	}
 	parsed, err := glyph.Parse(glyph.Rust, d.Unit+"#"+d.Owner+".x")
 	if err != nil {
-		return nil, fmt.Errorf("owner %q is not a chain of Rust identifiers ending in an optional trait qualifier: %w", d.Owner, err)
+		return nil, fmt.Errorf("owner %q is not a chain of Rust modules, a self type and an optional trait qualifier: %w", d.Owner, err)
 	}
 	return parsed.Owner, nil
 }
@@ -869,8 +873,14 @@ func rustShellOrder(owner []string) []rustShell {
 
 // rustShellName returns an owner component as a shell spells it:
 // with its leading identifier raw, so that a reserved word parses.
+// A reference keeps its "&" or "&mut " ahead of that identifier.
 // A component that is a word Rust cannot spell raw is returned as it is.
 func rustShellName(component string) string {
+	for _, reference := range []string{"&mut ", "&"} {
+		if referent, ok := strings.CutPrefix(component, reference); ok {
+			return reference + rustShellName(referent)
+		}
+	}
 	switch component {
 	case "crate", "self", "Self", "super":
 		return component

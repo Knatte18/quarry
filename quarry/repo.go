@@ -126,7 +126,9 @@ func (r *Repo) Resolve(targets []string) ([]ResolveResult, error) {
 }
 
 // Expand answers target — the target type's own head, plus every member whose owner chain begins
-// with it — exactly as the engine's own Expand does: it returns the engine's own answer and the
+// with it.
+// A Rust owner is compared without its generic arguments.
+// It answers exactly as the engine's own Expand does: it returns the engine's own answer and the
 // engine's own error unchanged. errors.As(err, &notType) against *NotATypeError therefore succeeds
 // for a caller that never imports the engine.
 func (r *Repo) Expand(target string) (ExpandAnswer, error) {

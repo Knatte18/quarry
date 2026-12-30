@@ -6,5 +6,5 @@
 // language it is given. String is a total pure printer: it never validates the Glyph it is given
 // and never returns an error. Go, C#, Python, TypeScript and Rust are the Languages this package
 // implements. CanonicalCSharpType and CanonicalRustType give the one spelling a C# parameter type
-// or a Rust trait qualifier must take inside a glyph.
+// or a Rust self type or trait qualifier must take inside a glyph.
 package glyph

@@ -138,13 +138,19 @@ Go, C#, Python, TypeScript and Rust each have a `Strategy`.
   - Types: `struct_item`, `enum_item`, `union_item`, `type_item`, `trait_item` and a `mod_item` with a body.
   - Functions: `function_item` and `function_signature_item`.
   - Others: `const_item` is a const, `static_item` a var and `macro_definition` a macro.
+  - The statics of a `thread_local!` call count as items in the call's place.
+    The grammar gives the call a `token_tree`, so it parses a copy in which a `let_declaration` replaces the call's path,
+    and a `;` replaces each delimiter.
+    A last static without a `;` ends at its `"value"` field, or its `"type"` field when it has none.
 - **Members:** a trait body and an `impl_item` body give `function_item`, `function_signature_item`, `const_item`,
   `type_item` and `associated_type`. Functions there are methods.
-- **Never listed:** an item inside a function body or another block, and a const named `_`.
+- **Never listed:** an item inside a function body or another block, an item in any other macro call, and a const named `_`.
 - **Owners:** an inline module or a trait owns the items of its body.
-  - An impl's items are owned by its self type: the path's last segment, without generic arguments.
+  - An impl's items are owned by its self type: the path's last segment.
+    It keeps its generic arguments, canonically spelled, unless each is a lifetime or a bare parameter of the impl.
   - A trait impl adds the trait's last segment, with its generic arguments canonically spelled.
-  - An impl whose self type or trait is not a type path gives no symbols.
+  - A trait impl on a `reference_type` to a type path has `&` or `&mut` ahead of the self type.
+  - An impl whose self type is any other type, or whose trait is not a type path, gives no symbols.
 - **Doc comments:** `///` and `/** */` are outer and document the item after them.
   `//!` and `/*! */` are inner and document the enclosing file or module.
   The grammar tells them apart by the comment node's `outer` and `inner` fields.

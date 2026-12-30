@@ -68,7 +68,8 @@ func (e *SelfGlyphError) Error() string {
 }
 
 // Expand answers target: the target type's own head, plus every member whose owner chain begins
-// with it. Expand builds one unitMemo with newUnitMemo, returning that error if it fails, and
+// with it. A Rust owner is compared without its generic arguments.
+// Expandbuilds one unitMemo with newUnitMemo, returning that error if it fails, and
 // delegates to the unexported expand — the same shell-plus-worker shape Resolve has, for the same
 // reason: the memo is a local that dies with the call, and a test can construct one and pass it in.
 func (r *Repo) Expand(target string) (ExpandAnswer, error) {
@@ -215,6 +216,7 @@ func (r *Repo) expand(target string, m *unitMemo) (ExpandAnswer, error) {
 // For a Python class it selects its methods and nested classes and the defs nested in them.
 // For a TypeScript symbol of several parts it selects the members of every part.
 // For a Rust type, trait or inline module it selects the items of the unit's impls, trait qualified or not, of its body and of its nested modules.
+// An impl on the type with concrete generic arguments counts, and one on a reference to the type does not.
 // The unit's symbols are ordered by file then start line and the filter preserves that order.
 // Members is nil when nothing matches, so a type with no members is found with a head and nothing else.
 // Only the glyph's own unit is searched: the Go external test unit is a different unit and cannot declare members of this unit's types.
@@ -281,7 +283,11 @@ func (r *Repo) expandIn(g glyph.Glyph, m *unitMemo) (ExpandAnswer, []Symbol, err
 	chain := append(append([]string(nil), g.Owner...), g.Name)
 	var members []Symbol
 	for _, sym := range symbols {
-		if ownerStartsWith(sym.Glyph.Owner, chain) {
+		owner := sym.Glyph.Owner
+		if g.Lang == glyph.Rust {
+			owner = rustOwnerNames(owner)
+		}
+		if ownerStartsWith(owner, chain) {
 			members = append(members, sym)
 		}
 	}

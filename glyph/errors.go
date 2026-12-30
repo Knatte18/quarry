@@ -55,7 +55,8 @@ const (
 	ReasonUnitNotIdentifier Reason = "unit_not_identifier"
 	// ReasonNeedlessEscape fires when a C# identifier carries a "@" in front of a name that is not a reserved keyword.
 	ReasonNeedlessEscape Reason = "needless_escape"
-	// ReasonNonCanonicalType fires when a C# type or parameter, or a Rust trait qualifier, is not in its canonical spelling.
+	// ReasonNonCanonicalType fires when a C# type or parameter is not in its canonical spelling.
+	// It fires for a Rust self type or trait qualifier too.
 	// The Detail is the canonical spelling.
 	ReasonNonCanonicalType Reason = "non_canonical_type"
 	// ReasonUnbalancedBrackets fires when a C# member's "<>", "()" or "[]" do not close in order,

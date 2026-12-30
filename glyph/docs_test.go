@@ -213,6 +213,31 @@ var docsAccept = []acceptCase{
 		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"Error", "From<io::Error>"}, Name: "from"},
 	},
 	{
+		name: "§1 Rust method in an impl with a concrete argument", section: "1",
+		input: "src/slot.rs#Slot<u8>.empty",
+		want:  Glyph{Lang: Rust, Unit: "src/slot.rs", Owner: []string{"Slot<u8>"}, Name: "empty"},
+	},
+	{
+		name: "§1 Rust method of a trait impl on a reference", section: "1",
+		input: "src/token.rs#&Token.Display.fmt",
+		want:  Glyph{Lang: Rust, Unit: "src/token.rs", Owner: []string{"&Token", "Display"}, Name: "fmt"},
+	},
+	{
+		name: "§3 Rust self type with mixed arguments", section: "3",
+		input: "src/a.rs#Pair<T,u8>.swap",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"Pair<T,u8>"}, Name: "swap"},
+	},
+	{
+		name: "§3 Rust trait impl on a concrete self type", section: "3",
+		input: "src/a.rs#Slot<u8>.Display.fmt",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"Slot<u8>", "Display"}, Name: "fmt"},
+	},
+	{
+		name: "§3 Rust trait impl on a mutable reference", section: "3",
+		input: "src/a.rs#&mut Token.Display.fmt",
+		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"&mut Token", "Display"}, Name: "fmt"},
+	},
+	{
 		name: "§3 Rust blanket impl owned by its type parameter", section: "3",
 		input: "src/a.rs#T.Tr.method",
 		want:  Glyph{Lang: Rust, Unit: "src/a.rs", Owner: []string{"T", "Tr"}, Name: "method"},
@@ -589,9 +614,9 @@ var docsReject = []rejectCase{
 		reason: ReasonNonCanonicalType, detail: "From<&str>",
 	},
 	{
-		name: "§3 a Rust self type with generic arguments", section: "3",
-		lang: Rust, input: "src/a.rs#Ring<T>.push",
-		reason: ReasonMemberTypeParams, detail: "Ring",
+		name: "§3 a Rust name with generic arguments", section: "3",
+		lang: Rust, input: "src/a.rs#Ring.push<T>",
+		reason: ReasonMemberTypeParams, detail: "push",
 	},
 	{
 		name: "§3 a Rust member with a parameter list", section: "3",

@@ -17,7 +17,7 @@ const rustExtension = ".rs"
 // input is the original whole string, carried through so every *ParseError has Input set to it.
 // The unit is validated first and the member second, so a string failing both reports the unit's reason.
 // An empty member is the self form.
-// Params is always nil: a trait qualifier's generic arguments are one Owner component, never a parameter list.
+// Params is always nil: the generic arguments of a self type or a trait qualifier belong to its Owner component.
 func parseRust(input, unit, member string) (Glyph, error) {
 	if err := checkRustUnit(input, unit); err != nil {
 		return Glyph{}, err
@@ -71,7 +71,8 @@ func checkRustUnit(input, unit string) error {
 
 // checkRustMember validates member as "."-joined components and splits it into the owner chain and the name.
 // Every component is an identifier, except that the last may end in one "!" marking a macro,
-// and the second-to-last, after at least one owner, may be a trait qualifier carrying generic arguments.
+// and that either of the two before it, an impl's self type and its trait, may carry generic arguments.
+// The third-to-last, the self type of a trait impl, may also be a reference.
 // The owner chain is nil for a file-level name.
 func checkRustMember(input, member string) (owner []string, name string, err error) {
 	components, ok := splitRustMember(member)
@@ -85,9 +86,12 @@ func checkRustMember(input, member string) (owner []string, name string, err err
 	}
 	last := len(components) - 1
 	for i, c := range components {
-		if strings.ContainsRune(c, '<') {
-			err = checkRustQualifier(input, c, i >= 1 && i == last-1)
-		} else {
+		switch {
+		case strings.HasPrefix(c, "&"):
+			err = checkRustReference(input, c, i == last-2)
+		case strings.ContainsRune(c, '<'):
+			err = checkRustGenericComponent(input, c, i == last-1 || i == last-2)
+		default:
 			err = checkRustNameComponent(input, c, i == last)
 		}
 		if err != nil {
@@ -144,15 +148,51 @@ func splitRustMember(member string) (components []string, ok bool) {
 // rustOpeningBracket maps each closing bracket a member split counts outside braces to its opening bracket.
 var rustOpeningBracket = map[string]string{">": "<", ")": "(", "]": "["}
 
-// checkRustQualifier validates c, a component holding "<", as a trait qualifier:
+// checkRustReference validates c, a component starting with "&", as the self type of a trait impl on a reference:
+// "&" or "&mut ", then an identifier with an optional generic argument list, in the canonical spelling.
+// It is rejected anywhere but selfTypePosition, since Rust allows an impl on a reference only for a trait.
+func checkRustReference(input, c string, selfTypePosition bool) error {
+	if !selfTypePosition {
+		return rustError(input, ReasonMemberNotIdentifier, c)
+	}
+	if err := checkRustCanonical(input, c); err != nil {
+		return err
+	}
+	referent, mutable := strings.CutPrefix(c, "&mut ")
+	if !mutable {
+		referent = strings.TrimPrefix(c, "&")
+	}
+	base, _, generic := strings.Cut(referent, "<")
+	if !isRustIdentifier(base) || (generic && !rustListClosesAtEnd(referent[len(base):])) {
+		return rustError(input, ReasonMemberNotIdentifier, c)
+	}
+	return nil
+}
+
+// checkRustGenericComponent validates c, a component holding "<", as an impl's self type or trait:
 // an identifier followed by one generic argument list in its canonical spelling.
-// A component holding "<" anywhere but the qualifier position is rejected with its bare name as the fix,
-// since an impl's self type and every other owner drop their generic arguments.
-func checkRustQualifier(input, c string, qualifierPosition bool) error {
+// No module, trait body or name carries generic arguments.
+// Anywhere but implPosition it is therefore rejected with its bare name as the fix.
+func checkRustGenericComponent(input, c string, implPosition bool) error {
 	base := c[:strings.IndexByte(c, '<')]
-	if !qualifierPosition {
+	if !implPosition {
 		return rustError(input, ReasonMemberTypeParams, CanonicalRustType(base))
 	}
+	if err := checkRustCanonical(input, c); err != nil {
+		return err
+	}
+	if !isRustIdentifier(base) {
+		return rustError(input, ReasonMemberNotIdentifier, base)
+	}
+	if !rustListClosesAtEnd(c[len(base):]) {
+		return rustError(input, ReasonMemberNotIdentifier, c)
+	}
+	return nil
+}
+
+// checkRustCanonical rejects c when its canonical spelling holds a control rune.
+// It also rejects c when it is not in that spelling, and names the spelling as the fix.
+func checkRustCanonical(input, c string) error {
 	canonical := CanonicalRustType(c)
 	// Only a control rune the canonical spelling keeps is rejected here:
 	// a tab or newline it drops gets that spelling as the fix.
@@ -163,12 +203,6 @@ func checkRustQualifier(input, c string, qualifierPosition bool) error {
 	}
 	if canonical != c {
 		return rustError(input, ReasonNonCanonicalType, canonical)
-	}
-	if !isRustIdentifier(base) {
-		return rustError(input, ReasonMemberNotIdentifier, base)
-	}
-	if !rustListClosesAtEnd(c[len(base):]) {
-		return rustError(input, ReasonMemberNotIdentifier, c)
 	}
 	return nil
 }

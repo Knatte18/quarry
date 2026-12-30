@@ -306,6 +306,7 @@ func (r ResolveResult) Rejected() bool { return r.Status == "" }
 
 // ExpandAnswer is the answer to one glyph passed to Expand: the target type's head plus every
 // member whose owner chain begins with it. Status is found, not_found, ambiguous or multipart.
+// A Rust owner is compared without its generic arguments.
 // Multipart occurs when every match is a type, such as a C# type declared partial in several places,
 // and for a TypeScript set holding a type, such as a class or a function merged with a namespace.
 // It is answered with Parts in place of Head.
@@ -330,6 +331,7 @@ type ExpandAnswer struct {
 	// Each has Start and End substituted as Head's are, and Parts is present only for multipart.
 	Parts []Symbol `json:"parts,omitempty"`
 	// Members is every symbol whose owner chain begins with the target's owner chain followed by its name.
+	// A Rust owner is compared without its generic arguments.
 	// It is sorted by file and line, present only for found and multipart.
 	// Under multipart it holds the members of all parts.
 	Members []Symbol `json:"members,omitempty"`

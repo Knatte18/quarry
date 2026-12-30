@@ -58,12 +58,18 @@ const (
 // Every symbol's unit is unit, the file's repository-relative path.
 //
 // An inline module or a trait owns the items of its body.
-// An impl block's items are owned by its self type, the last segment of the type's path with its generic arguments dropped,
-// followed for a trait impl by the trait's last path segment with its generic arguments in their canonical spelling.
-// An impl whose self type is not a type path, such as a reference, a slice or a trait object, mints none of its items.
+// An impl block's items are owned by its self type, spelled as the last segment of the type's path.
+// In a trait impl the trait's last path segment follows, with its generic arguments in their canonical spelling.
+// The self type drops its generic arguments when each is a lifetime or a bare type or const parameter of the impl.
+// Otherwise it keeps them all in their canonical spelling.
+// A trait impl on a reference to a type path is owned by the reference, spelled "&" or "&mut " ahead of the self type.
+// An impl on any other type, such as a slice, a tuple or a trait object, mints none of its items.
+//
+// The statics of a thread_local! call are minted as statics standing in the call's place,
+// and no other item of such a call is minted.
 //
 // No function body or other block expression is descended into.
-// A mod declaration without a body, use and extern crate declarations, macro invocations, an anonymous const _,
+// A mod declaration without a body, use and extern crate declarations, any other macro invocation, an anonymous const _,
 // enum variants and struct and union fields are never minted.
 //
 // A span opens at the first outer attribute or outer doc comment of the run above the item.
@@ -85,14 +91,39 @@ func (rustStrategy) Symbols(unit string, root *ts.Node, src []byte) ([]Symbol, [
 
 // walkItems mints the items among the children of block, whose owner chain is owners.
 func (w *rustWalker) walkItems(block *ts.Node, owners []string, scope rustScope) {
+	inThreadLocal := false
 	for i := uint(0); i < block.NamedChildCount(); i++ {
 		item := block.NamedChild(i)
-		if scope == rustMemberScope {
+		switch {
+		case scope == rustMemberScope:
 			w.declareMember(item, owners)
-		} else {
+		case rustOpensThreadLocal(item, w.src):
+			inThreadLocal = true
+		case !inThreadLocal:
 			w.declareItem(item, owners)
+		default:
+			if item.Kind() == "static_item" {
+				w.declareItem(item, owners)
+			}
+			inThreadLocal = !rustClosesThreadLocal(item, w.src)
 		}
 	}
+}
+
+// rustOpensThreadLocal reports whether n is where a thread_local! call opens:
+// a let declaration in the tree where src holds no let.
+func rustOpensThreadLocal(n *ts.Node, src []byte) bool {
+	return n.Kind() == "let_declaration" && !bytes.HasPrefix(src[n.StartByte():], []byte("let"))
+}
+
+// rustClosesThreadLocal reports whether item, one that follows the opening of a thread_local! call, ends the call:
+// it is or takes in the ";" that stands for the closing delimiter, or it is a parse error.
+func rustClosesThreadLocal(item *ts.Node, src []byte) bool {
+	if item.Kind() == "empty_statement" || item.IsError() {
+		return true
+	}
+	last := item.Child(item.ChildCount() - 1)
+	return last != nil && last.Kind() == ";" && src[item.EndByte()-1] != ';'
 }
 
 // declareItem mints item, an item of the file, of an inline module body or of an extern block,
@@ -145,25 +176,95 @@ func (w *rustWalker) declareMember(item *ts.Node, owners []string) {
 }
 
 // declareImpl walks the items of an impl block under the owner chain its header spells.
-// It walks nothing when the impl has no body, or when its self type or trait is not a type path.
+// It walks nothing when the impl has no body, or when its self type or trait has no spelling as an owner.
 func (w *rustWalker) declareImpl(item *ts.Node, owners []string) {
 	body := item.ChildByFieldName("body")
 	if body == nil {
 		return
 	}
-	self, ok := rustPathName(item.ChildByFieldName("type"), w.src)
+	self, ok := rustSelfType(item, w.src)
 	if !ok {
 		return
 	}
 	chain := rustChain(owners, self)
 	if trait := item.ChildByFieldName("trait"); trait != nil {
-		qualifier, ok := rustQualifier(trait, w.src)
+		qualifier, ok := rustPathNameWithArguments(trait, w.src)
 		if !ok {
 			return
 		}
 		chain = append(chain, qualifier)
 	}
 	w.walkItems(body, chain, rustMemberScope)
+}
+
+// rustSelfType returns the owner component impl's self type gives, read from the impl's header alone:
+// the last segment of its path, with its generic arguments unless each is a lifetime or a bare parameter of the impl.
+// A reference to such a type, which Rust admits in a trait impl only, has "&" or "&mut " ahead of it.
+// ok is false for any other self type.
+func rustSelfType(impl *ts.Node, src []byte) (owner string, ok bool) {
+	self := impl.ChildByFieldName("type")
+	if self == nil {
+		return "", false
+	}
+	reference := ""
+	if self.Kind() == "reference_type" {
+		if impl.ChildByFieldName("trait") == nil {
+			return "", false
+		}
+		reference = "&"
+		for i := uint(0); i < self.NamedChildCount(); i++ {
+			if self.NamedChild(i).Kind() == "mutable_specifier" {
+				reference = "&mut "
+			}
+		}
+		self = self.ChildByFieldName("type")
+	}
+	name, ok := rustPathName(self, src)
+	if !ok {
+		return "", false
+	}
+	if rustHasConcreteArgument(self, rustParameterNames(impl, src), src) {
+		name, _ = rustPathNameWithArguments(self, src)
+	}
+	return reference + name, true
+}
+
+// rustParameterNames returns the names of the type and const parameters impl declares.
+func rustParameterNames(impl *ts.Node, src []byte) map[string]bool {
+	names := make(map[string]bool)
+	parameters := impl.ChildByFieldName("type_parameters")
+	if parameters == nil {
+		return names
+	}
+	for i := uint(0); i < parameters.NamedChildCount(); i++ {
+		parameter := parameters.NamedChild(i)
+		if kind := parameter.Kind(); kind != "type_parameter" && kind != "const_parameter" {
+			continue
+		}
+		if name := parameter.ChildByFieldName("name"); name != nil {
+			names[rustIdentifier(NodeText(name, src))] = true
+		}
+	}
+	return names
+}
+
+// rustHasConcreteArgument reports whether the type path n has a concrete generic argument.
+// A lifetime and the bare name of one of parameters are not concrete.
+func rustHasConcreteArgument(n *ts.Node, parameters map[string]bool, src []byte) bool {
+	arguments := n.ChildByFieldName("type_arguments")
+	if arguments == nil {
+		return false
+	}
+	for i := uint(0); i < arguments.NamedChildCount(); i++ {
+		argument := arguments.NamedChild(i)
+		if argument.Kind() == "lifetime" || rustIsComment(argument) {
+			continue
+		}
+		if argument.Kind() != "type_identifier" || !parameters[rustIdentifier(NodeText(argument, src))] {
+			return true
+		}
+	}
+	return false
 }
 
 // rustPathName returns the last segment of the type path n with its generic arguments dropped, and a raw identifier's "r#" prefix.
@@ -183,10 +284,9 @@ func rustPathName(n *ts.Node, src []byte) (name string, ok bool) {
 	return "", false
 }
 
-// rustQualifier returns the trait qualifier of a trait impl whose trait is n:
-// the trait path's last segment followed by its generic arguments, spelled by glyph.CanonicalRustType.
+// rustPathNameWithArguments returns the canonical spelling of the type path n's last segment and its generic arguments.
 // ok is false when n is not a type path.
-func rustQualifier(n *ts.Node, src []byte) (qualifier string, ok bool) {
+func rustPathNameWithArguments(n *ts.Node, src []byte) (spelled string, ok bool) {
 	name, ok := rustPathName(n, src)
 	if !ok {
 		return "", false
@@ -204,6 +304,15 @@ func rustQualifier(n *ts.Node, src []byte) (qualifier string, ok bool) {
 // rustIdentifier returns identifier without its raw "r#" prefix: Rust reads r#type and type as one identifier.
 func rustIdentifier(identifier string) string {
 	return strings.TrimPrefix(identifier, "r#")
+}
+
+// rustOwnerNames returns owners with the generic arguments of every component dropped.
+func rustOwnerNames(owners []string) []string {
+	names := make([]string, len(owners))
+	for i, owner := range owners {
+		names[i], _, _ = strings.Cut(owner, "<")
+	}
+	return names
 }
 
 // rustChain returns a new owner chain: owners followed by name.
@@ -258,6 +367,21 @@ func rustEnd(n *ts.Node) (uint, int) {
 	return n.EndByte(), rustLastRow(n) + 1
 }
 
+// rustItemEnd returns the byte item ends at and the line it ends on.
+// The last static of a thread_local! call may stand without a ";" and then ends at its value:
+// the closing delimiter, which its node takes in, is no part of it.
+func rustItemEnd(item *ts.Node, src []byte) (uint, int) {
+	if item.Kind() == "static_item" && src[item.EndByte()-1] != ';' {
+		for _, field := range []string{"value", "type"} {
+			if last := item.ChildByFieldName(field); last != nil {
+				return rustEnd(last)
+			}
+		}
+	}
+	_, line := Line(item)
+	return item.EndByte(), line
+}
+
 // rustLastRow returns the 0-based row n's text ends on.
 // A line doc comment's node takes in its newline and so ends at column 0 of the next row, which this reads as the row before.
 func rustLastRow(n *ts.Node) int {
@@ -277,14 +401,14 @@ func (w *rustWalker) mint(kind Kind, owners []string, name string, item *ts.Node
 	}
 	id := g.String()
 	first, signatureStart, comments := rustLeadingRun(item)
-	declStart, declEnd := int(signatureStart.StartByte()), int(item.EndByte())
+	endByte, end := rustItemEnd(item, w.src)
+	declStart, declEnd := int(signatureStart.StartByte()), int(endByte)
 	if _, err := glyph.Parse(glyph.Rust, id); err != nil {
 		w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
 		return
 	}
 
 	start, _ := Line(first)
-	_, end := Line(item)
 	var docTexts []string
 	for _, comment := range comments {
 		if rustOuterDoc(comment) {
@@ -391,10 +515,15 @@ var rustFunctionBodies = functionBodies{
 }
 
 // rustTrails reports whether an item ends on the line n starts on, ahead of n.
-// Attributes and comments on that line are looked past, and an opening brace is no item.
+// Attributes and comments on that line are looked past.
+// An opening brace is no item.
+// Neither is the opening of a thread_local! call, which the parse holds as a let declaration.
 func rustTrails(n *ts.Node) bool {
 	row := int(n.StartPosition().Row)
 	for prev := n.PrevSibling(); prev != nil && prev.IsNamed() && rustLastRow(prev) == row; prev = prev.PrevSibling() {
+		if prev.Kind() == "let_declaration" {
+			return false
+		}
 		if prev.Kind() != "attribute_item" && prev.Kind() != "inner_attribute_item" && !rustIsComment(prev) {
 			return true
 		}

@@ -215,7 +215,7 @@ func TestEnclose_TypeScriptInWorkingTreeAndRevision(t *testing.T) {
 	}
 }
 
-// encloseRustModule is a Rust module with a documented, attributed method in an impl block;
+// encloseRustModule is a Rust module with a documented, attributed method in an impl block and a thread_local! static;
 // the comments mark the lines the tests locate.
 var encloseRustModule = strings.Join([]string{
 	"pub struct Token;",                  // 1
@@ -227,6 +227,9 @@ var encloseRustModule = strings.Join([]string{
 	"        1",                          // 7
 	"    }",                              // 8
 	"}",                                  // 9
+	"thread_local! {",                    // 10
+	"    static COUNT: u8 = 0",           // 11
+	"}",                                  // 12
 	"",
 }, "\n")
 
@@ -246,6 +249,8 @@ func TestEnclose_RustInWorkingTreeAndRevision(t *testing.T) {
 		{"AttributeLine", 5, 5, []string{"src/token.rs#Token.width"}, ""},
 		{"ImplHeaderLine", 3, 3, nil, "src/token.rs#"},
 		{"ImplClosingLine", 9, 9, nil, "src/token.rs#"},
+		{"ThreadLocalStaticLine", 11, 11, []string{"src/token.rs#COUNT"}, ""},
+		{"ThreadLocalClosingLine", 12, 12, nil, "src/token.rs#"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
