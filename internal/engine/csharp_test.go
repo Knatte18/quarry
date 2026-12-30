@@ -220,6 +220,40 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 			},
 		},
 		{
+			name: "CompoundAssignmentOperators",
+			src: "public class C\n" +
+				"{\n" +
+				"    // operator +=\n" +
+				"    public void operator +=(int x) { x += 1; }\n" +
+				"    public void operator checked -= (int x) { }\n" +
+				"    public void operator >>=(int x) { }\n" +
+				"    public void operator >>>=(int x) { }\n" +
+				"    void I<C>.operator <<=(int x) { }\n" +
+				"    public static bool operator <=(C a, C b) => true;\n" +
+				"    public static bool operator ==(C a, C b) => true;\n" +
+				"    public void operator ++() { }\n" +
+				"    public void M(int x)\n" +
+				"    {\n" +
+				"#if A\n" +
+				"        if (x == 1)\n" +
+				"#endif\n" +
+				"        { }\n" +
+				"    }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "global#C", kind: KindType, start: 1, end: 19, headStart: 1, headEnd: 1},
+				{id: "global#C.operator +=(int)", kind: KindOperator, start: 3, end: 4, doc: "operator +="},
+				{id: "global#C.operator checked -=(int)", kind: KindOperator, start: 5, end: 5},
+				{id: "global#C.operator >>=(int)", kind: KindOperator, start: 6, end: 6},
+				{id: "global#C.operator >>>=(int)", kind: KindOperator, start: 7, end: 7},
+				{id: "global#C.I<C>.operator <<=(int)", kind: KindOperator, start: 8, end: 8},
+				{id: "global#C.operator <=(C,C)", kind: KindOperator, start: 9, end: 9},
+				{id: "global#C.operator ==(C,C)", kind: KindOperator, start: 10, end: 10},
+				{id: "global#C.operator ++()", kind: KindOperator, start: 11, end: 11},
+				{id: "global#C.M(int)", kind: KindMethod, start: 12, end: 18},
+			},
+		},
+		{
 			name: "ExplicitInterfaceImplementations",
 			src: "namespace N\n" +
 				"{\n" +
@@ -229,14 +263,18 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				"        int IProvider<B>.Value { get; }\n" +
 				"        void System.IDisposable.Dispose() { }\n" +
 				"        int IProvider<System.Int32>.this[int i] => 0;\n" +
+				"        static R IAdd<R>.operator +(R a, R b) => a;\n" +
+				"        static explicit N.ICast<R>.operator checked int(R a) => 0;\n" +
 				"    }\n" +
 				"}\n",
 			want: []csharpWant{
-				{id: "N#R", kind: KindType, start: 3, end: 9, headStart: 3, headEnd: 3},
+				{id: "N#R", kind: KindType, start: 3, end: 11, headStart: 3, headEnd: 3},
 				{id: "N#R.IProvider<A>.Value", kind: KindProperty, start: 5, end: 5},
 				{id: "N#R.IProvider<B>.Value", kind: KindProperty, start: 6, end: 6},
 				{id: "N#R.System.IDisposable.Dispose()", kind: KindMethod, start: 7, end: 7},
 				{id: "N#R.IProvider<int>.this[int]", kind: KindIndexer, start: 8, end: 8},
+				{id: "N#R.IAdd<R>.operator +(R,R)", kind: KindOperator, start: 9, end: 9},
+				{id: "N#R.N.ICast<R>.explicit operator checked int(R)", kind: KindOperator, start: 10, end: 10},
 			},
 		},
 		{
@@ -260,6 +298,31 @@ func TestCSharpStrategy_Symbols(t *testing.T) {
 				{id: "N#Point", kind: KindType, start: 3, end: 3, headStart: 3, headEnd: 3},
 				{id: "N#Point.Point(int)", kind: KindConstructor, start: 3, end: 3},
 				{id: "N#Point.X", kind: KindProperty, start: 3, end: 3},
+			},
+		},
+		{
+			name: "ParamsPositionalParameterIsAProperty",
+			src: "namespace N\n" +
+				"{\n" +
+				"    public record R(int A,\n" +
+				"#pragma warning disable\n" +
+				"        params\n" +
+				"        int[] B);\n" +
+				"    public record S(params int[] @class) { public int[] Other; }\n" +
+				"    public record T(params int[] C) { public int[] C { get; } = C; }\n" +
+				"}\n",
+			want: []csharpWant{
+				{id: "N#R", kind: KindType, start: 3, end: 6, headStart: 3, headEnd: 6},
+				{id: "N#R.R(int,params int[])", kind: KindConstructor, start: 3, end: 6},
+				{id: "N#R.A", kind: KindProperty, start: 3, end: 3},
+				{id: "N#R.B", kind: KindProperty, start: 5, end: 6},
+				{id: "N#S", kind: KindType, start: 7, end: 7, headStart: 7, headEnd: 7},
+				{id: "N#S.S(params int[])", kind: KindConstructor, start: 7, end: 7},
+				{id: "N#S.@class", kind: KindProperty, start: 7, end: 7},
+				{id: "N#S.Other", kind: KindField, start: 7, end: 7},
+				{id: "N#T", kind: KindType, start: 8, end: 8, headStart: 8, headEnd: 8},
+				{id: "N#T.T(params int[])", kind: KindConstructor, start: 8, end: 8},
+				{id: "N#T.C", kind: KindProperty, start: 8, end: 8},
 			},
 		},
 		{
@@ -692,6 +755,7 @@ func TestCSharpStrategy_SymbolOffsetsAndSignatures(t *testing.T) {
 		"        }\n" +
 		"        public int F;\n" +
 		"    }\n" +
+		"    public record R(int A, [X] params int[] B);\n" +
 		"}\n"
 	got := extractCSharp(t, src)
 	byID := make(map[string]Symbol, len(got.Symbols))
@@ -724,6 +788,14 @@ func TestCSharpStrategy_SymbolOffsetsAndSignatures(t *testing.T) {
 	}
 	if primary.Signature != "(int a)" {
 		t.Errorf("primary constructor Signature = %q; want %q", primary.Signature, "(int a)")
+	}
+
+	property := byID["N#R.B"]
+	if text := src[property.DeclStart:property.DeclEnd]; text != "[X] params int[] B" || property.Signature != text {
+		t.Errorf("params property declaration text = %q, Signature = %q; want both %q", text, property.Signature, "[X] params int[] B")
+	}
+	if property.BodyStart != property.DeclEnd {
+		t.Errorf("params property BodyStart = %d; want DeclEnd %d", property.BodyStart, property.DeclEnd)
 	}
 }
 

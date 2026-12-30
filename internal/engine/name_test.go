@@ -356,6 +356,11 @@ func TestName_CSharp(t *testing.T) {
 		{"RecordType", "Geo", "", "public record Point(int X, int Y)", "Geo#Point", KindType, "", false},
 		{"FieldInOwner", "Geo", "Renderer", "public int count", "Geo#Renderer.count", KindField, "", false},
 		{"ExplicitInterfaceProperty", "Geo", "Renderer", "int IProvider<A>.Value { get; }", "Geo#Renderer.IProvider<A>.Value", KindProperty, "", false},
+		{
+			"ExplicitInterfaceOperatorWithSpacedQualifier", "Geo", "Box",
+			"static Box IAdd<Box, Box>.operator +(Box a, Box b)",
+			"Geo#Box.IAdd<Box,Box>.operator +(Box,Box)", KindOperator, "", false,
+		},
 		{"GlobalUnitHasNoNamespaceShell", "global", "Renderer", "public void Draw()", "global#Renderer.Draw()", KindMethod, "", false},
 		{"TypeHeadCompletedByBraces", "Geo", "", "public interface IShape", "Geo#IShape", KindType, "", false},
 		{"OwnerWithBrace", "Geo", "Ren{derer", "public void Draw()", "", "", NameReasonInvalidContainer, false},

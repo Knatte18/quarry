@@ -57,7 +57,8 @@ type symbolStreams struct {
 // operator compare equal. Whitespace and line numbers contribute nothing, and neither stream ever
 // includes a doc block, since the declaration node does not span it.
 //
-// The tree of a C# file may leave out directives and conditional branches of its source.
+// The tree of a C# file may leave out directives and conditional branches of its source,
+// and it may leave out the "=" of a compound assignment operator declaration.
 // Such text between two leaves is one token of kind unparsedKind, so a change confined to it still differs.
 //
 // This function walks the tree once and assigns leaves to every containing symbol range in that

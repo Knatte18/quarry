@@ -1091,7 +1091,11 @@ func checkMintedContainer(d Declaration, owner []string, sym Symbol) error {
 		}
 	}
 	if extra := sym.Glyph.Owner[len(owner):]; len(extra) > 0 {
-		if sym.Kind == KindType || !strings.Contains(d.Decl, strings.Join(extra, ".")+".") {
+		qualifier := strings.Join(extra, ".") + "."
+		// The raw head is checked too.
+		// Canonicalising a whole head can drop words after an unbalanced parenthesis in an attribute's string.
+		spelled := strings.Contains(d.Decl, qualifier) || strings.Contains(glyph.CanonicalCSharpType(d.Decl), qualifier)
+		if sym.Kind == KindType || !spelled {
 			return mismatch
 		}
 	}

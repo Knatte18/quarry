@@ -77,7 +77,13 @@ func TestCanonicalCSharpType(t *testing.T) {
 		{"NonSystemQualifierKept", "Other.System.Int32", "Other.System.Int32"},
 		{"OtherNamespaceQualifiedKept", "System.Text.Rune", "System.Text.Rune"},
 		{"AliasQualifierKept", "alias::Foo", "alias::Foo"},
+		{"AliasNamedMemberOfGenericKept", "Outer<int>.String", "Outer<int>.String"},
+		{"SystemNamedMemberOfGenericKept", "Outer<Int32>.System.Int32", "Outer<int>.System.Int32"},
+		{"AliasBehindExternAliasKept", "Ext::Int32", "Ext::Int32"},
+		{"ExternAliasNamedLikeAliasKept", "Int32::Foo", "Int32::Foo"},
 		{"VerbatimIdentifierKept", "@class", "@class"},
+		{"NeedlessEscapes", "ref Outer.@Foo<@Bar,@class>", "ref Outer.Foo<Bar,@class>"},
+		{"NeedlessEscapeOfAlias", "@String", "string"},
 		{"Empty", "", ""},
 	}
 	for _, tt := range tests {

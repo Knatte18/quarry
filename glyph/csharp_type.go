@@ -41,7 +41,9 @@ var csharpBuiltinAliases = map[string]string{
 // Whitespace is removed except one space between two adjacent words.
 // Every modifier is kept, and the "global::" qualifier is removed.
 // A built-in alias, bare or "System."-qualified at any nesting depth, is replaced by its keyword.
-// A name followed by "<" is no built-in alias, since no built-in type is generic.
+// Only a whole name is a built-in alias:
+// never one with type arguments, one before or after "::", or a type nested in a generic one.
+// A "@" stays only before a reserved keyword.
 // Tuple element names are dropped, and everything else is kept as written.
 // The function is total and idempotent: canonicalising a canonical spelling returns it unchanged.
 func CanonicalCSharpType(s string) string {
@@ -77,14 +79,23 @@ func CanonicalCSharpType(s string) string {
 		if prev.word {
 			out.WriteByte(' ')
 		}
-		if generic := end < len(tokens) && tokens[end].text == "<"; generic {
-			out.WriteString(chain.String())
-		} else {
+		if isWholeName(tokens, prev, end) {
 			out.WriteString(builtinKeyword(chain.String()))
+		} else {
+			out.WriteString(chain.String())
 		}
 		prev = csharpTypeToken{text: chain.String(), word: true}
 	}
 	return out.String()
+}
+
+// isWholeName reports whether the dotted name between prev and tokens[end] is all of a type's name.
+// It is a part of one when a qualifier stands before it, or type arguments or a "::" after it.
+func isWholeName(tokens []csharpTypeToken, prev csharpTypeToken, end int) bool {
+	if !prev.word && (prev.text == "." || prev.text == "::") {
+		return false
+	}
+	return end == len(tokens) || tokens[end].text != "<" && tokens[end].text != "::"
 }
 
 // isTupleElementName reports whether a word following prev is a tuple element's name.
@@ -135,7 +146,17 @@ func dropGlobalQualifiers(tokens []csharpTypeToken) []csharpTypeToken {
 	return kept
 }
 
-// tokenizeCSharpType splits s into words and punctuation units, discarding whitespace.
+// withoutNeedlessEscape returns word without its leading "@" unless a reserved keyword follows it.
+// A word of nothing but "@" is returned unchanged.
+func withoutNeedlessEscape(word string) string {
+	bare := strings.TrimLeft(word, "@")
+	if _, keyword := csharpKeywords[bare]; keyword || bare == "" {
+		return word
+	}
+	return bare
+}
+
+// tokenizeCSharpType splits s into words and punctuation units, discarding whitespace and every needless "@".
 func tokenizeCSharpType(s string) []csharpTypeToken {
 	var tokens []csharpTypeToken
 	for i := 0; i < len(s); {
@@ -152,7 +173,7 @@ func tokenizeCSharpType(s string) []csharpTypeToken {
 				}
 				i += size
 			}
-			tokens = append(tokens, csharpTypeToken{text: s[start:i], word: true})
+			tokens = append(tokens, csharpTypeToken{text: withoutNeedlessEscape(s[start:i]), word: true})
 		case strings.HasPrefix(s[i:], "::"):
 			tokens = append(tokens, csharpTypeToken{text: "::"})
 			i += 2

@@ -390,6 +390,22 @@ var docsAccept = []acceptCase{
 		},
 	},
 	{
+		name: "§3 C# compound assignment operator", section: "3",
+		input: "Loomyard.Engine.Layout#Box.operator +=(int)",
+		want: Glyph{
+			Lang: CSharp, Unit: "Loomyard.Engine.Layout",
+			Owner: []string{"Box"}, Name: "operator +=", Params: []string{"int"},
+		},
+	},
+	{
+		name: "§3 C# explicit interface implementation of an operator", section: "3",
+		input: "Loomyard.Engine.Layout#Box.IAdd<Box>.operator +(Box,Box)",
+		want: Glyph{
+			Lang: CSharp, Unit: "Loomyard.Engine.Layout",
+			Owner: []string{"Box", "IAdd<Box>"}, Name: "operator +", Params: []string{"Box", "Box"},
+		},
+	},
+	{
 		name: "§3 C# escape on a reserved keyword", section: "3",
 		input: "Loomyard.Engine.Layout#Renderer.@class",
 		want:  Glyph{Lang: CSharp, Unit: "Loomyard.Engine.Layout", Owner: []string{"Renderer"}, Name: "@class"},
@@ -498,6 +514,11 @@ var docsReject = []rejectCase{
 		name: "§3 a C# type outside the canonical spelling", section: "3",
 		lang: CSharp, input: "Loomyard.Engine.Layout#Renderer.Draw(Int32)",
 		reason: ReasonNonCanonicalType, detail: "int",
+	},
+	{
+		name: "§3 a C# type with a needless escape", section: "3",
+		lang: CSharp, input: "Loomyard.Engine.Layout#Renderer.Draw(@Foo)",
+		reason: ReasonNonCanonicalType, detail: "Foo",
 	},
 	{
 		name: "§3 a C# parameter that still carries its name", section: "3",

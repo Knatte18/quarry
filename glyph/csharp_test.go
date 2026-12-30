@@ -87,6 +87,14 @@ var csharpAccept = []acceptCase{
 		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"Box"}, Name: "operator checked +", Params: []string{"Box", "Box"}},
 	},
 	{
+		name: "compound assignment operator", input: "Ns#C.operator >>>=(int)", section: "3",
+		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"C"}, Name: "operator >>>=", Params: []string{"int"}},
+	},
+	{
+		name: "checked compound assignment operator", input: "Ns#C.operator checked +=(int)", section: "3",
+		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"C"}, Name: "operator checked +=", Params: []string{"int"}},
+	},
+	{
 		name: "conversion to a qualified type", input: "Ns#Box.implicit operator System.Text.Rune(Box)", section: "3",
 		want: Glyph{
 			Lang: CSharp, Unit: "Ns", Owner: []string{"Box"},
@@ -134,6 +142,10 @@ var csharpAccept = []acceptCase{
 			Lang: CSharp, Unit: "Ns", Owner: []string{"Renderer"}, Name: "Draw",
 			Params: []string{"ref readonly int", "out Box", "List<int>", "(int,string)"},
 		},
+	},
+	{
+		name: "parameter type spelled like a modifier", input: "Ns#C.M(scoped)", section: "3",
+		want: Glyph{Lang: CSharp, Unit: "Ns", Owner: []string{"C"}, Name: "M", Params: []string{"scoped"}},
 	},
 	{
 		name: "namespace self form", input: "Ns#", section: "2",

@@ -33,11 +33,13 @@ var csharpOperators = map[string]struct{}{
 	"+": {}, "-": {}, "!": {}, "~": {}, "++": {}, "--": {}, "true": {}, "false": {},
 	"*": {}, "/": {}, "%": {}, "&": {}, "|": {}, "^": {}, "<<": {}, ">>": {}, ">>>": {},
 	"==": {}, "!=": {}, "<": {}, ">": {}, "<=": {}, ">=": {},
+	"+=": {}, "-=": {}, "*=": {}, "/=": {}, "%=": {}, "&=": {}, "|=": {}, "^=": {}, "<<=": {}, ">>=": {}, ">>>=": {},
 }
 
 // csharpCheckedOperators is the subset of csharpOperators that has a "checked" form.
 var csharpCheckedOperators = map[string]struct{}{
 	"+": {}, "-": {}, "*": {}, "/": {}, "++": {}, "--": {},
+	"+=": {}, "-=": {}, "*=": {}, "/=": {},
 }
 
 // csharpParamModifiers is the set of words a parameter spelling may carry before its type.
@@ -342,6 +344,10 @@ func canonicalCSharpParam(entry string) string {
 			break
 		}
 		modifiers++
+	}
+	// "scoped" is no reserved keyword, so as the last word it names the type.
+	if modifiers == len(words) && words[modifiers-1] == "scoped" {
+		modifiers--
 	}
 	if modifiers == len(words) || words[modifiers] == "" {
 		return ""

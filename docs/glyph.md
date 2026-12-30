@@ -255,7 +255,8 @@ and two authors of one call cannot spell one signature two ways:
 - the `global::` qualifier is removed;
 - a built-in type alias is replaced by its keyword, bare or `System.`-qualified, at any depth
   (`Int32` and `System.Int32` become `int`, `String` becomes `string`, `List<System.Int32>`
-  becomes `List<int>`); only a whole dotted name is replaced, so `MyInt32` and `Foo.Int32` stay,
+  becomes `List<int>`); only a whole dotted name is replaced, so `MyInt32`, `Foo.Int32`,
+  `Outer<int>.String` and `Ext::Int32` stay,
   and a name with an arity suffix or type arguments is no alias, so `Single<>` and `Single<T>` stay;
 - tuple element names are dropped: `(int a, string b)` is `(int,string)`;
 - everything else is as the source writes it: no qualification is added or removed, and a nullable
@@ -274,6 +275,7 @@ types are written as declared. The other members C# can declare are spelled as C
 - an indexer, `Renderer.this[int]`, with its parameter list in brackets;
 - an operator, `Box.operator +(Box,Box)`, the operator token taken verbatim (`operator <`,
   `operator >>`, `operator ==`), and `Box.operator checked +(Box,Box)` for a checked one;
+  the compound assignment operators of C# 14 are covered too, `Box.operator +=(int)` and `Box.operator checked +=(int)`;
 - a conversion operator, `Box.implicit operator int(Box)` or `Box.explicit operator int(Box)`,
   with `checked` after the keyword for a checked one and the target type canonical, qualified or
   not (`implicit operator System.Text.Rune(Box)`);
@@ -283,12 +285,15 @@ types are written as declared. The other members C# can declare are spelled as C
 
 A `@` is written only where C# needs it: before a reserved keyword (`Renderer.@class`). A `@`
 before any other identifier is rejected, and the bare spelling is the glyph.
+The same holds inside a type: `void Draw(@Foo f)` is `Draw(Foo)`.
 
 An **explicit interface implementation** carries its interface as a qualifier. The interface type,
 canonicalised with its type arguments, is appended to the owner chain as its dotted components:
 `int IProvider<A>.Value { get; }` inside `Renderer` is `Renderer.IProvider<A>.Value`, and
 `void System.IDisposable.Dispose()` is `Renderer.System.IDisposable.Dispose()`. The type arguments
 keep `IProvider<A>.Value` and `IProvider<B>.Value` apart.
+An operator takes the qualifier too:
+`static Box IAdd<Box>.operator +(Box a, Box b)` inside `Box` is `Box.IAdd<Box>.operator +(Box,Box)`.
 *Known:* the qualifier reads like a nested type, so the two can collide. When `Renderer` declares a
 nested interface `IHandler` with a method `Handle()` and also implements `IHandler.Handle()`
 explicitly, both spell `Renderer.IHandler.Handle()`. The glyph resolves `ambiguous` and nothing is
@@ -362,7 +367,7 @@ A C# glyph's kind is one of `type`, `method`, `constructor`, `property`, `field`
 A Go glyph's kind is one of `function`, `method`, `type`, `const` or `var`.
 The parameter list of a class, struct, record or record struct is its primary `constructor`,
 so `record Pair(int Left, int Right)` has the glyph `Pair.Pair(int,int)`.
-A record's positional parameter is also a `property` unless the declaring part of the record declares a member of the same
+A record's positional parameter, a `params` one included, is also a `property` unless the declaring part of the record declares a member of the same
 name, and one inherited from a base record is still listed. A declaration whose minted glyph does
 not parse, such as a type named with a combining mark, which C# admits and the alphabet's letter,
 digit and `_` rule does not, gets no glyph, and its file is reported `lossy`.
@@ -376,6 +381,9 @@ A block inside a member's body, a base list, an attribute or a modifier list cos
 One around `static` leaves the file `lossy`, because `static` is part of a static constructor's glyph.
 A block that reaches into a declaration's type, name or parameters, such as two alternative method heads over one body,
 gives the glyph of its first branch alone, and the file is reported `lossy`.
+The pinned grammar cannot parse the declaration of a compound assignment operator either, such as `operator +=`,
+so it parses a copy in which a space replaces the `=`.
+The glyph takes the operator from the file itself, and the file stays whole.
 
 ## 4. What a glyph does not carry
 

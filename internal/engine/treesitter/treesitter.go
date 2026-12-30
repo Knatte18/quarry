@@ -80,7 +80,10 @@ func Languages() []string {
 // A call whose operand is a type only new's own rule parses, such as `[]int` or `*map[string]int`, keeps new.
 // Every byte offset in the tree still matches src, so fn reads all text from src.
 //
-// The grammar named "csharp" cannot parse a preprocessor block that splits a declaration or a statement.
+// The grammar named "csharp" knows no declaration of a compound assignment operator, such as `operator +=`.
+// It parses a copy of src in which a space replaces the "=" of each, so the tree holds the operator without it.
+//
+// The grammar named "csharp" also cannot parse a preprocessor block that splits a declaration or a statement.
 // When src does not parse whole, fn therefore gets the tree of a copy whose offsets still match src.
 // In the copy, spaces replace such a block's directives and every branch but the first.
 // A block between whole enum members loses its directives alone, as does one of whole members after an attribute list.
@@ -112,8 +115,11 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	}
 
 	parsed := src
-	if lang == "go" {
+	switch lang {
+	case "go":
 		parsed = rewriteGoNewCalls(src)
+	case "csharp":
+		parsed = rewriteCSharpCompoundOperators(src)
 	}
 	tree := parser.Parse(parsed, nil)
 	if tree == nil {
@@ -127,7 +133,7 @@ func WithTree(lang string, src []byte, fn func(root *ts.Node, partial bool) erro
 	if lang != "csharp" || !root.HasError() {
 		return fn(root, root.HasError())
 	}
-	rewritten, lost := rewriteCSharpDirectives(src)
+	rewritten, lost := rewriteCSharpDirectives(parsed)
 	if rewritten == nil {
 		return fn(root, true)
 	}

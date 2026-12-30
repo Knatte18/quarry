@@ -43,6 +43,9 @@ type csharpDecl struct {
 	params []string
 	// node gives the declaration's span and signature start.
 	node *ts.Node
+	// last is the declaration's last node when node is only the first of several siblings that spell it, nil otherwise.
+	// A declaration with a last node has no body.
+	last *ts.Node
 	// body is the body-bearing child, nil when the declaration has none.
 	body *ts.Node
 	// docNode is the node whose preceding comments document the symbol, nil when none can.
@@ -157,16 +160,33 @@ func (w *csharpWalker) mintPrimaryConstructor(decl, list *ts.Node, namespace str
 // mintPositionalProperties mints one property per positional parameter of a record whose own body declares no member of the same name.
 func (w *csharpWalker) mintPositionalProperties(list, body *ts.Node, namespace string, chain []string) {
 	declared := w.csharpDeclaredNames(body)
+	mint := func(nameNode, first, last *ts.Node) {
+		name := w.csharpIdentifier(nameNode)
+		if _, taken := declared[name]; !taken {
+			w.mint(csharpDecl{kind: KindProperty, unit: namespace, owner: chain, name: name, node: first, last: last})
+		}
+	}
+	// The grammar leaves a params entry as bare siblings in the list, so its first one is kept until its name is met.
+	var first *ts.Node
 	for i := uint(0); i < list.ChildCount(); i++ {
-		param := list.Child(i)
-		if param.Kind() != "parameter" {
+		child := list.Child(i)
+		// Comments and directives may stand between the entries of the list.
+		if child.IsExtra() {
 			continue
 		}
-		name := w.csharpIdentifier(param.ChildByFieldName("name"))
-		if _, taken := declared[name]; taken {
-			continue
+		switch child.Kind() {
+		case "parameter":
+			mint(child.ChildByFieldName("name"), child, nil)
+		case "(", ",":
+			first = nil
+		default:
+			if first == nil {
+				first = child
+			}
+			if list.FieldNameForChild(uint32(i)) == "name" {
+				mint(child, first, child)
+			}
 		}
-		w.mint(csharpDecl{kind: KindProperty, unit: namespace, owner: chain, name: name, node: param})
 	}
 }
 
@@ -236,15 +256,15 @@ func (w *csharpWalker) walkMember(decl *ts.Node, namespace string, owners []stri
 		if csharpHasToken(decl, "checked") {
 			name += "checked "
 		}
-		name += NodeText(decl.ChildByFieldName("operator"), w.src)
+		name += w.csharpOperatorToken(decl.ChildByFieldName("operator"))
 		w.mint(csharpDecl{
-			kind: KindOperator, unit: namespace, owner: owners, name: name,
+			kind: KindOperator, unit: namespace, owner: w.csharpExplicitOwner(decl, owners), name: name,
 			params: w.csharpParams(decl.ChildByFieldName("parameters")),
 			node:   decl, body: decl.ChildByFieldName("body"), docNode: decl,
 		})
 	case "conversion_operator_declaration":
 		w.mint(csharpDecl{
-			kind: KindOperator, unit: namespace, owner: owners, name: w.csharpConversionName(decl),
+			kind: KindOperator, unit: namespace, owner: w.csharpExplicitOwner(decl, owners), name: w.csharpConversionName(decl),
 			params: w.csharpParams(decl.ChildByFieldName("parameters")),
 			node:   decl, body: decl.ChildByFieldName("body"), docNode: decl,
 		})
@@ -304,13 +324,20 @@ func (w *csharpWalker) mint(d csharpDecl) {
 		g.Owner = nil
 	}
 	id := g.String()
+	start, end := Line(d.node)
 	declStart, bodyStart, declEnd := goDeclOffsets(d.node, d.body)
+	signature := SignatureCut(d.node, d.body, w.src)
+	if d.last != nil {
+		_, end = Line(d.last)
+		declEnd = int(d.last.EndByte())
+		bodyStart = declEnd
+		signature = string(w.src[declStart:declEnd])
+	}
 	if _, err := glyph.Parse(glyph.CSharp, id); err != nil {
 		w.dropped = append(w.dropped, DroppedSymbol{ID: id, Err: err, DeclStart: declStart, DeclEnd: declEnd})
 		return
 	}
 
-	start, end := Line(d.node)
 	doc := ""
 	if d.docNode != nil {
 		if first, raw := CommentBlockAbove(d.docNode, w.src); first != nil {
@@ -322,7 +349,7 @@ func (w *csharpWalker) mint(d csharpDecl) {
 		Glyph:     g,
 		ID:        id,
 		Kind:      d.kind,
-		Signature: SignatureCut(d.node, d.body, w.src),
+		Signature: signature,
 		Doc:       doc,
 		Start:     start,
 		SigEnd:    SigEnd(d.node, d.body),
@@ -383,6 +410,16 @@ func (w *csharpWalker) csharpExplicitOwner(decl *ts.Node, owners []string) []str
 	}
 	qualifier := glyph.CanonicalCSharpType(NodeText(specifier.NamedChild(0), w.src))
 	return append(append([]string(nil), owners...), csharpSplitDots(qualifier)...)
+}
+
+// csharpOperatorToken returns the operator an operator declaration's token n spells in the source, such as "+" or "+=".
+func (w *csharpWalker) csharpOperatorToken(n *ts.Node) string {
+	token := NodeText(n, w.src)
+	// The parsed copy of the source holds a compound assignment operator without its "=".
+	if end := n.EndByte(); int(end) < len(w.src) && w.src[end] == '=' {
+		token += "="
+	}
+	return token
 }
 
 // csharpConversionName returns the member name of a conversion operator: its keyword, "operator", an optional "checked" and the canonical target type.
